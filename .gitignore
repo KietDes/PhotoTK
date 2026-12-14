@@ -1,0 +1,11 @@
+Data_Training/
+reports/
+feedback/
+settings.json
+.venv/
+__pycache__/
+*.pyc
+dist/
+build/
+credentials.json
+token.json
