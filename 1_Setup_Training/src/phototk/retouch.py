@@ -1,16 +1,13 @@
 """Retouch da tự nhiên: chỉ tác động vùng DA THẬT trên mặt (theo 478 điểm mốc MediaPipe),
 tránh mắt, lông mày, môi, tóc mái, viền mặt -> không biến dạng, không mất chi tiết.
 1) xóa mụn nhỏ  2) làm mịn Gaussian tách tần số (giữ kết cấu)
-3) tông da TRẮNG HỒNG theo ảnh mẫu chủ dự án duyệt (da L*≈80, a*≈14, b*≈2–5): áp cho MỌI vùng da của người đó
-   (mặt + cổ + vai + tay, nhận theo màu da của chính khuôn mặt) để không bị "mặt trắng, cổ vàng";
-   nâng sáng theo tỉ lệ (giữ khối sáng-tối, mắt/tóc không đổi), có giới hạn từng bước để không lố."""
+3) tông da theo KIỂU CHỈNH đã chọn (styles.py; beauty = trắng hồng theo ảnh mẫu): áp cho mọi vùng da của người đó
+   (mặt + cổ + tay) bằng mặt nạ mềm, không mép cứng; nâng sáng theo tỉ lệ (giữ khối), có giới hạn."""
 import numpy as np, cv2
 
 from .faces import detect, mesh, sets
 
 # Đích tông da (thang Lab của OpenCV: L 0..255, a/b lệch 128)
-SKIN_L, SKIN_A, SKIN_B = 78.0, 14.0, 5.0      # L* 0..100, a*, b*
-MAX_DL, MAX_DB = 9.0, 7.0                      # mỗi ảnh: nâng sáng tối đa 9 L*, bớt vàng tối đa 7 b*
 
 
 def _region(shape, pts, fw):
@@ -31,7 +28,7 @@ def _skin_color(crop):
     return cv2.inRange(ycc, (50, 133, 77), (255, 175, 130))
 
 
-def retouch(rgb, smooth=0.5, tone=1.0):
+def retouch(rgb, smooth=0.5, tone=1.0, skin=(72, 13, 9), max_dl=4, max_db=3):
     out = rgb.copy()
     H, W = rgb.shape[:2]
     faces_done = []
@@ -80,39 +77,46 @@ def retouch(rgb, smooth=0.5, tone=1.0):
         labc = cv2.cvtColor(out[y0:y1, x0:x1], cv2.COLOR_RGB2LAB).astype(np.float32)
         sk = core > 0
         faces_done.append((face, [float(np.median(labc[:, :, i][sk])) for i in range(3)]))
-    for face, (Lm, am, bm) in faces_done:
-        out = _tone(out, face, Lm * 100 / 255, am - 128, bm - 128, tone)
-    return out
+    faces_done = [(f[:4], (Lm * 100 / 255, am - 128, bm - 128)) for f, (Lm, am, bm) in faces_done]
+    return _tone(out, faces_done, tone, skin, max_dl, max_db)
 
 
-def _tone(img, face, Lm, am, bm, tone):
-    """Đưa da của người có khuôn mặt `face` về tông trắng hồng. Vùng da = điểm ảnh trong khung thân người
-    có màu gần màu da mặt (Lab), mặt nạ mềm -> không lộ viền, tường gỗ/áo/tóc không bị đổi."""
-    if tone <= 0:
+def _tone(img, faces, tone, skin, max_dl, max_db):
+    """Đưa da về tông đích `skin` (L*, a*, b*). Không có mép cứng ở bất kỳ đâu:
+    - vùng ảnh hưởng của mỗi người = hình bầu dục mềm (đầu + thân), tính ở độ phân giải thấp rồi phóng to mượt;
+    - mặt nạ màu da = độ gần màu da mặt của chính người đó, làm mờ rộng -> không loang lổ theo râu/bóng tối;
+    - nhiều người đứng sát nhau: lượng chỉnh được trộn theo trọng số -> không có vệt/sọc giữa mặt."""
+    if tone <= 0 or not faces:
         return img
     H, W = img.shape[:2]
-    x, y, fw, fh = face[:4]
-    bx0, by0 = int(max(0, x - 2.2 * fw)), int(max(0, y - 0.6 * fh))
-    bx1, by1 = int(min(W, x + 3.2 * fw)), int(min(H, y + 7.5 * fh))
-    crop = img[by0:by1, bx0:bx1]
-    lab = cv2.cvtColor(crop, cv2.COLOR_RGB2LAB).astype(np.float32)
+    lab = cv2.cvtColor(img, cv2.COLOR_RGB2LAB).astype(np.float32)
     L, a, b = lab[..., 0] / 2.55, lab[..., 1] - 128, lab[..., 2] - 128
-    # độ gần màu da mặt (a,b) + đủ sáng (không ăn vào tóc, bóng tối) + trong dải màu da YCrCb
-    d = np.hypot(a - am, (b - bm) * 0.8)
-    w = np.clip((11 - d) / 5, 0, 1) * np.clip((L - (Lm - 32)) / 10, 0, 1)
-    w *= (_skin_color(crop) > 0)
-    w = cv2.GaussianBlur(w.astype(np.float32), (0, 0), max(2.0, fw / 25))
-    if w.mean() < 0.01:
-        return img
-    dL = np.clip(SKIN_L - Lm, 0, MAX_DL) * tone
-    da = np.clip(SKIN_A - am, -3, 3) * tone
-    db = np.clip(SKIN_B - bm, -MAX_DB, 1.5) * tone
-    # nâng sáng theo tỉ lệ độ sáng (vùng da tối được nâng ít hơn -> giữ khối), không đẩy quá 92
-    gain = np.clip(L / max(Lm, 1), 0.4, 1.2)
-    L2 = np.minimum(L + dL * gain * w, np.maximum(L, 92))
-    lab[..., 0] = L2 * 2.55
-    lab[..., 1] += da * w
-    lab[..., 2] += db * w
-    img = img.copy()
-    img[by0:by1, bx0:bx1] = cv2.cvtColor(np.clip(lab, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)
-    return img
+    k = 8                                                    # lưới thô 1/8 để tính vùng ảnh hưởng
+    gy, gx = np.mgrid[0:H:k, 0:W:k].astype(np.float32)
+    acc_w = np.zeros(L.shape, np.float32)
+    acc = [np.zeros(L.shape, np.float32) for _ in range(3)]
+    for (x, y, fw, fh), (Lm, am, bm) in faces:
+        cx, cy = x + fw / 2, y + fh / 2
+        # bầu dục: rộng ~1.6 mặt mỗi bên, kéo xuống thân ~5 mặt, lên trên ~0.8 mặt
+        dy = np.where(gy < cy, (gy - cy) / (0.8 * fh), (gy - cy) / (5.0 * fh))
+        sp = np.exp(-(((gx - cx) / (1.6 * fw)) ** 2 + dy ** 2) * 1.2)
+        sp = cv2.resize(sp, (W, H), interpolation=cv2.INTER_LINEAR)
+        d = np.hypot(a - am, (b - bm) * 0.8)
+        col = np.exp(-(d / 12.0) ** 2) * np.clip((L - (Lm - 40)) / 15, 0, 1)
+        col *= (cv2.GaussianBlur(_skin_color(img).astype(np.float32) / 255, (0, 0), 2) > 0.15)
+        col = cv2.GaussianBlur(col.astype(np.float32), (0, 0), max(4.0, fw / 6))
+        w = sp * col
+        dL = float(np.clip(skin[0] - Lm, 0, max_dl)) * tone
+        da = float(np.clip(skin[1] - am, -3, 3)) * tone
+        db = float(np.clip(skin[2] - bm, -max_db, 1.5)) * tone
+        for c, v in zip(acc, (dL, da, db)):
+            c += w * v
+        acc_w += w
+    norm = np.maximum(acc_w, 1e-4)
+    amt = np.minimum(acc_w, 1.0)                            # trộn mượt giữa nhiều người
+    sL, sa, sb = (c / norm * amt for c in acc)
+    gain = np.clip(L / 70.0, 0.5, 1.1)                       # vùng tối nâng ít hơn -> giữ khối sáng-tối
+    lab[..., 0] = np.minimum(L + sL * gain, np.maximum(L, 93)) * 2.55
+    lab[..., 1] += sa
+    lab[..., 2] += sb
+    return cv2.cvtColor(np.clip(lab, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)

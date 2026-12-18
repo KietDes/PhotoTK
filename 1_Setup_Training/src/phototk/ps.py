@@ -45,7 +45,7 @@ try {
   d.putInteger(charIDToTypeID("Strt"), 0);
   d.putInteger(charIDToTypeID("Shrp"), A.Shrp);
   d.putInteger(charIDToTypeID("LNR "), A.LNR);
-  d.putInteger(charIDToTypeID("CNR "), 25);
+  d.putInteger(charIDToTypeID("CNR "), A.CNR || 25);
   executeAction(stringIDToTypeID("Adobe Camera Raw Filter"), d, DialogModes.NO);
   try { doc.convertProfile("sRGB IEC61966-2.1", Intent.RELATIVECOLORIMETRIC, true, false); } catch (e) {}
   var o = new TiffSaveOptions();

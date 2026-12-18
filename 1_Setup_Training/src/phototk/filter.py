@@ -211,11 +211,15 @@ def safe_name(s):
     return re.sub(r'[<>:"/\\|?*]+', "-", s).strip(" .") or "Su kien"
 
 
-def run(inp, out_root, event, date_str, progress=None, cfg=None, log=print, mode="filter", target=None):
+def run(inp, out_root, event, date_str, progress=None, cfg=None, log=print, mode="filter", target=None, style=None):
     """Chạy Bước 1 (lọc) + Bước 2 (chỉnh, xuất). date_str dạng dd-mm-yyyy.
     mode: "filter" = lọc tự động theo tỉ lệ; "target" = lọc giữ đúng `target` ảnh; "all" = không lọc, chỉnh hết.
     Trả về (thư mục xuất, file báo cáo, thống kê)."""
-    cfg = cfg or load_config()
+    cfg = dict(cfg or load_config())
+    from .styles import get
+    if style:
+        cfg["style"] = style
+    cfg.update(get(cfg.get("style"))["filter"])     # ngưỡng lọc riêng theo kiểu (vd. buổi tối nới mờ/tối)
     progress = progress or (lambda i, n, msg: None)
     files = sorted(os.path.join(inp, f) for f in os.listdir(inp) if f.lower().endswith(EXTS))
     n = len(files)

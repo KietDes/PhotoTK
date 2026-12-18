@@ -14,6 +14,8 @@ Feedback chủ dự án (14 ảnh lễ ký kết LHU & Tuổi Trẻ, data_learn_
 - config.json chỉ chứa phần ghi đè ("override"); bản cập nhật không còn bị thông số cũ đè.
 - Thư mục phát hành đổi tên `2_PhotoTK_App` -> `TKUP_Photo_Share` (để chia sẻ cho người khác).
 - Thử: 14 ảnh lỗi data_learn_1 (49 giây) + 14 ảnh data_learn_2 chế độ đủ 6 ảnh (23 giây).
+- **Sửa trong v1.1.0 (cùng version, theo yêu cầu chủ dự án)** — lỗi da: vệt sọc dọc giữa mặt + mảng loang trắng ở ảnh nhóm. Nguyên nhân: tông da xử lý theo khung chữ nhật quanh thân từng người, mép khung người bên cạnh cắt ngang mặt; mặt nạ màu da bật/tắt gắt. Sửa: vùng ảnh hưởng hình bầu dục mềm, mặt nạ màu làm mờ rộng, trộn lượng chỉnh giữa nhiều người -> không còn mép cứng.
+- **6 kiểu chỉnh** (ô "Kiểu chỉnh" trên app, `styles.py`): Sự kiện không flash (tự nhiên, mặc định), Sự kiện có flash (ghìm vùng sáng mặt, mở nền tối, trả ấm cho da), Buổi tối (giữ không khí đêm, giữ một phần ánh vàng, khử nhiễu mạnh, nới ngưỡng lọc), Studio (cân trắng tuyệt đối, nền sạch, nét), Film (đen bạc, sáng mềm, bão hòa thấp, split toning, hạt), Beauty (trắng hồng theo ảnh mẫu). Trắng hồng chỉ còn ở Beauty/Studio, các kiểu khác da tự nhiên.
 
 ## v1.0.0 — 18-12-2026 (phát hành)
 - Retouch an toàn: chỉ vùng da thật theo 478 điểm mốc MediaPipe (trừ mắt, lông mày, môi, tóc mái, viền mặt) -> hết biến dạng/mất chi tiết quanh mặt. Gaussian tách tần số giữ 85% kết cấu, làm đều màu chỉ trong vùng da.

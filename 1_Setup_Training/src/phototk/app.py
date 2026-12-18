@@ -35,7 +35,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(APP_NAME)
-        self.geometry("940x800")
+        self.geometry("940x840")
         self.minsize(820, 640)
         self.configure(bg=BG)
         self.q = queue.Queue()
@@ -46,6 +46,10 @@ class App(tk.Tk):
         self.send = tk.BooleanVar(value=st.get("send", True))
         self.mode = tk.StringVar(value=st.get("mode", "filter"))
         self.v["target"] = tk.StringVar(value=str(st.get("target", "")))
+        from .styles import labels, DEFAULT
+        self.styles = labels()
+        cur = dict(self.styles).get(st.get("style", DEFAULT), dict(self.styles)[DEFAULT])
+        self.style_lbl = tk.StringVar(value=cur)
         self._style()
         self._header()
         nb = ttk.Notebook(self, style="T.TNotebook")
@@ -180,6 +184,10 @@ class App(tk.Tk):
                         style="C.TRadiobutton", command=self._mode_changed).grid(row=2, column=0, columnspan=3, sticky="w")
         self._mode_changed()
 
+        ttk.Label(c, text="Kiểu chỉnh", style="L.TLabel").grid(row=8, column=0, sticky="w", pady=(10, 0), padx=(0, 12))
+        ttk.Combobox(c, textvariable=self.style_lbl, values=[l for _, l in self.styles], state="readonly",
+                     width=42).grid(row=8, column=1, sticky="w", pady=(10, 0))
+
         self.btn = ttk.Button(f, text="▶   RUN", style="Run.TButton", command=self._start)
         self.btn.pack(fill="x", pady=12)
 
@@ -226,10 +234,12 @@ class App(tk.Tk):
                 messagebox.showwarning(APP_NAME, "Nhập số ảnh cần giữ (số nguyên lớn hơn 0).")
                 return
         v["mode"], v["n"] = mode, target
+        v["style"] = next(k for k, l in self.styles if l == self.style_lbl.get())
         _save(SETTINGS, {**{k: v[k] for k in ("inp", "out", "event", "mail")}, "send": self.send.get(),
-                         "mode": mode, "target": target or v["target"]})
+                         "mode": mode, "target": target or v["target"], "style": v["style"]})
         self.btn.configure(state="disabled")
-        label = {"filter": "lọc tự động", "target": f"lọc đủ {target} ảnh", "all": "chỉnh hết, không lọc"}[mode]
+        label = {"filter": "lọc tự động", "target": f"lọc đủ {target} ảnh", "all": "chỉnh hết, không lọc"}[mode] \
+            + ", " + self.style_lbl.get()
         self._write(f"== {datetime.now():%H:%M:%S} Bắt đầu: {v['event']} ({label})")
         threading.Thread(target=self._work, args=(v, self.send.get()), daemon=True).start()
 
@@ -237,7 +247,7 @@ class App(tk.Tk):
         log = lambda m: self.q.put(("log", m))
         try:
             prog = lambda i, n, m: self.q.put(("prog", i, n, m))
-            dest, rep, s = run(v["inp"], v["out"], v["event"], v["date"], prog, log=log, mode=v["mode"], target=v["n"])
+            dest, rep, s = run(v["inp"], v["out"], v["event"], v["date"], prog, log=log, mode=v["mode"], target=v["n"], style=v["style"])
             msg = (f"Xong: giữ {s['kept']}/{s['total']} ảnh (cứu thêm {s['rescued']}).\n"
                    f"Thư mục: {dest}\nBáo cáo: {rep}")
             if send:
@@ -341,6 +351,6 @@ def main():
         pass
     app = App()
     k = app.winfo_fpixels("1i") / 96
-    app.geometry(f"{int(940 * k)}x{int(800 * k)}")
+    app.geometry(f"{int(940 * k)}x{int(840 * k)}")
     app.minsize(int(820 * k), int(640 * k))
     app.mainloop()

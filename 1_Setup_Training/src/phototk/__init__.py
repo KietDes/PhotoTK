@@ -29,8 +29,9 @@ DEFAULTS = {
     "long_edge": 2560,        # cạnh dài ảnh xuất (px)
     "jpeg_quality": 84,       # chất lượng JPEG xuất (nhẹ mà nét)
     "edit_strength": 1.0,     # mức cân bằng sáng/màu (0..1)
-    "skin_smooth": 0.65,      # mức làm mịn da (0..1)
-    "skin_tone": 0.85,        # mức đưa da về tông trắng hồng của ảnh mẫu (0..1)
+    "style": "su_kien",       # kiểu chỉnh mặc định (styles.py)
+    "skin_smooth": 0.65,      # hệ số mịn da (0.65 = đúng mức của kiểu chỉnh)
+    "skin_tone": 0.85,        # hệ số tông da (0.85 = đúng mức của kiểu chỉnh)
     "mail_to": "kiet.nt@share4happy.com",   # luôn gửi link ảnh tới mail này
     "keep_reports": 5         # chỉ giữ báo cáo của 5 lần chạy gần nhất
 }

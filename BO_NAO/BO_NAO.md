@@ -35,6 +35,8 @@ Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls
 - Da: mịn vừa phải (không bệt, không biến dạng, giữ chi tiết quanh mặt), **trắng hồng nhưng không lố**, histogram tổng thể chuẩn. Chấp nhận chậm hơn để đẹp hơn.
 - **Tone trắng hồng chuẩn = 4 ảnh mẫu chủ dự án gửi 18-12** (chân dung studio): da L*≈80, a*≈14, b*≈2–5, nền vẫn giữ tương phản (tóc, mắt đậm). Áp cho cả mặt + cổ + tay.
 - **"Chậm mà chắc"**: ưu tiên chất lượng hơn tốc độ. Lỗi không được có: méo (nghiêng), cháy, trắng bệch, người đi ngang/vật che, không bố cục, ám vàng, ám xanh (sai nhiệt độ màu); các ảnh cùng cảnh phải đều màu.
+- **Không phải lúc nào cũng trắng hồng**: 6 kiểu chỉnh chọn trên app (`styles.py`): sự kiện không flash (mặc định, tự nhiên), có flash, buổi tối, studio, film, beauty (= trắng hồng theo ảnh mẫu).
+- Sửa lỗi trong cùng version khi chủ dự án yêu cầu "không phát sinh version".
 - **3 chế độ chạy**: Lọc tự động (30–45%) / **Lọc + chỉnh đủ N ảnh** (chủ dự án nhập N, app giữ đúng N ảnh đẹp nhất) / **Chỉnh hết không lọc**.
 - Thư mục xuất do chủ dự án tự chọn (trong Google Drive); tool chỉ lấy link Drive, không upload.
 - **Mail: làm xong luôn gửi tới kiet.nt@share4happy.com** (config `mail_to`), có thể gửi thêm người khác.
@@ -60,6 +62,7 @@ Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls
 - Cân trắng theo "vùng gần trung tính" đo nhầm tường be/gỗ -> dùng vùng sáng gần trung tính (chroma<12, L 55–97).
 - Đo "vật che khung" phải ở độ phân giải giải mã JPEG (~3000px), ở 1600px không phân biệt được.
 - Xoay thẳng theo cạnh đứng vùng giữa ảnh (LSD); cạnh ngang bị méo phối cảnh.
+- **Bài học retouch**: KHÔNG dùng khung chữ nhật/ngưỡng gắt cho mặt nạ da — ảnh nhóm bị vệt sọc giữa mặt, da loang. Dùng vùng bầu dục mềm (tính lưới 1/8 rồi phóng mượt) × mặt nạ màu làm mờ rộng, trộn lượng chỉnh giữa nhiều người. Luôn soi cận mặt ảnh NHÓM khi thử.
 - Da trong data_learn_2 vốn hồng tím (a*≈23, b*≈1) → kéo b* da cao sẽ gây ám vàng.
 - Dò nhắm mắt: Haar sai nhiều → dùng MediaPipe Face Landmarker (blendshape eyeBlink); mặt bằng YuNet.
 - Retouch an toàn: mask theo 478 điểm mốc (trừ mắt, mày, môi, viền) ∩ màu da YCrCb (loại tóc mái); mặt < 60px bỏ qua.
@@ -116,6 +119,8 @@ Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hìn
 - **18-12-2026 (phiên 4)** — Feedback 14 ảnh lễ ký kết (méo, cháy, trắng, người đi ngang, không bố cục, vàng, xanh; lọc/chỉnh chưa đều) + 4 ảnh mẫu tone trắng hồng. Tìm ra lỗi đo sáng mặt (gồm khán giả) và cân trắng đo nhầm tường gỗ. Làm **v1.1.0**: chỉnh nhẹ tay + đồng đều theo cảnh, cân trắng điểm trắng+da, da trắng hồng theo mẫu (mặt+cổ+tay), xoay theo cạnh đứng, loại người đi ngang/vật che, crop không cắt ngang người, 3 chế độ (lọc tự động / đủ N ảnh / chỉnh hết), config chỉ ghi đè. Đổi `2_PhotoTK_App` -> `TKUP_Photo_Share`. Chờ chủ dự án duyệt + xác nhận danh sách xóa.
 
 - **18-12-2026 (phiên 4, tiếp)** — Chủ dự án mở app vẫn thấy v1.0.0 (do chưa build lại). Build v1.1.0 vào TKUP_Photo_Share (tự xóa runtime/ + zip cũ), cài đè vào %USERPROFILE%\PhotoTK (giữ settings/feedback), kiểm tra app báo v1.1.0. Chủ dự án chốt: chỉ giữ bản mới nhất. Bài học: **sửa mã xong phải chạy build + cài lại** thì app trên máy mới đổi.
+
+- **18-12-2026 (phiên 4, tiếp 2)** — Chủ dự án báo ảnh nhóm bị vệt sọc giữa mặt + da loang ("chỉnh như này chết rồi"), yêu cầu sửa không tăng version, và thêm kiểu chỉnh theo dạng ảnh. Sửa mặt nạ da (mềm, không mép), thêm 6 kiểu chỉnh (tìm hiểu hướng dẫn Fstoppers/SLR Lounge/Adobe/DPS: flash -> ghìm highlight + ấm da; đêm -> giữ mood + khử nhiễu; film -> nâng đen + split tone + hạt). Thử 6 ảnh × 6 kiểu, soi cận mặt ảnh nhóm: hết vệt. Build lại v1.1.0 + cài lại.
 
 ## 8. Câu lệnh mẫu cho chủ dự án
 - Mở phiên mới: **"Đọc BO_NAO/BO_NAO.md rồi kiểm tra thư mục, tóm tắt cho tôi đang làm tới đâu."**

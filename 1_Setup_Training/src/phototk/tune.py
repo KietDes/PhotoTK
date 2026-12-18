@@ -122,9 +122,11 @@ def _soft(x, dead):
     return math.copysign(max(0.0, abs(x) - dead), x)
 
 
-def cast(st):
+def cast(st, dead=2.0, skin_ab=None):
     """Ước lượng ám màu (da, db) theo điểm trắng (60%) + da mặt (40%). Dương = ám vàng (b) / ám hồng (a)."""
-    T = TARGET
+    T = dict(TARGET)
+    if skin_ab:
+        T["skin_a"], T["skin_b"] = skin_ab
     has_w = st.get("white_frac", 0) >= 0.02
     has_s = "skin_b" in st
     if has_w and has_s:
@@ -136,37 +138,41 @@ def cast(st):
         db, da = st["skin_b"] - T["skin_b"], st["skin_a"] - T["skin_a"]
     else:
         return 0.0, 0.0
-    return _soft(da, 2.0), _soft(db, 2.0)
+    return _soft(da, dead), _soft(db, dead)
 
 
-def params(st, style=None, iso=None, strength=1.0):
-    """Thông số Camera Raw NHẸ TAY: phơi sáng theo mặt chủ thể, giữ vùng sáng (không cháy), cân trắng
-    theo điểm trắng + da, có vùng chết và giới hạn. Ảnh đã đẹp thì gần như giữ nguyên."""
-    T, Lm = TARGET, LIMIT
+def params(st, style=None, iso=None, strength=1.0, P=None):
+    """Thông số Camera Raw NHẸ TAY theo kiểu chỉnh P (styles.py): phơi sáng theo mặt chủ thể, giữ vùng sáng
+    (không cháy), cân trắng theo điểm trắng + da (có vùng chết, giới hạn). Ảnh đã đẹp thì gần như giữ nguyên."""
+    from .styles import get
+    P = P or get(None)
+    Lm = LIMIT
     if "Lface" in st:
-        ev = 0.75 * (T["Lface"] - st["Lface"]) / SENS["ev"] + 0.25 * (T["Lmed"] - st["Lmed"]) / SENS["ev"]
+        ev = 0.75 * (P["Lface"] - st["Lface"]) / SENS["ev"] + 0.25 * (P["Lmed"] - st["Lmed"]) / SENS["ev"]
     else:
-        ev = (T["Lmed"] - st["Lmed"]) / SENS["ev"]
+        ev = (P["Lmed"] - st["Lmed"]) / SENS["ev"]
     ev = _soft(ev, 0.12) * strength
     if st["clip"] > 0.05 and ev > 0:        # đã có vùng cháy (màn LED, cửa sổ): không đẩy sáng nhiều
         ev = min(ev, 0.3)
-    ev = max(Lm["ev_dn"], min(Lm["ev_up"], ev))
-    p = {"Ex12": round(ev, 2), "Cr12": 5}
+    ev = max(P["ev_dn"], min(P["ev_up"], ev))
+    p = {"Ex12": round(ev, 2), "Cr12": P["Cr12"]}
     p95 = st["Lp95"] + SENS["ev"] * ev * 0.5
-    p["Hi12"] = _c(-max(0, p95 - 92) / SENS["hi"] - 150 * st["clip"], -45, 0)
+    p["Hi12"] = _c(-max(0, p95 - 92) / SENS["hi"] - 150 * st["clip"] + P["hi_extra"], -60, 0)
     p["Wh12"] = -10 if st["clip"] > 0.02 or p95 > 96 else 0
     lo = st["Lp5"] + SENS["ev"] * ev * 0.4 - p["Cr12"] * SENS["cr_lo"]
-    p["Bk12"] = _c(-(lo - T["Lp5"]) / SENS["bk"] * 0.6, -25, 10)
-    p["Sh12"] = 0
+    p["Bk12"] = _c(-(lo - TARGET["Lp5"]) / SENS["bk"] * 0.6, -25, 10)
+    p["Sh12"] = P["sh_base"]
     if "Lface" in st:   # mặt còn tối (ngược sáng) -> mở vùng tối vừa phải
-        p["Sh12"] = _c((T["Lface"] - (st["Lface"] + SENS["ev"] * ev)) * 2.0, 0, 25)
-    da, db = cast(st)
-    p["Temp"] = _c(-0.8 * db / SENS["temp"] * strength, -Lm["temp"], Lm["temp"])
-    p["Tint"] = _c(-0.6 * da / SENS["tint"] * strength, -Lm["tint"], Lm["tint"])
-    p["Vibr"] = _c(((style or {}).get("chroma", 15) - st["chroma"]) * 2, 0, 8)
-    p["Cl12"] = 5
-    p["Shrp"] = 30
-    p["LNR"] = 25 if (iso or 0) >= 3200 else 15 if (iso or 0) >= 1600 else 5
+        p["Sh12"] = _c(P["sh_base"] + (P["Lface"] - (st["Lface"] + SENS["ev"] * ev)) * 2.0, 0, 35)
+    da, db = cast(st, P["wb_dead"], (P["skin"][1], P["skin"][2] + 1))
+    p["Temp"] = _c(-0.8 * db / SENS["temp"] * strength * P["wb"] + P["temp_bias"], -Lm["temp"], Lm["temp"])
+    p["Tint"] = _c(-0.6 * da / SENS["tint"] * strength * P["wb"] + P["tint_bias"], -Lm["tint"], Lm["tint"])
+    p["Vibr"] = _c(((style or {}).get("chroma", 15) - st["chroma"]) * 2, 0, P["vibr_max"])
+    p["Cl12"] = P["Cl12"]
+    p["Shrp"] = P["Shrp"]
+    base = 25 if (iso or 0) >= 3200 else 15 if (iso or 0) >= 1600 else 5
+    p["LNR"] = int(min(60, base * P["nr"]))
+    p["CNR"] = int(min(60, 25 * max(1.0, P["nr"] * 0.8)))
     return p
 
 
