@@ -7,4 +7,4 @@ Tải `PhotoTK_Setup_vX.Y.Z.zip` ở mục **Releases** → giải nén → bấ
 Cần: Windows 10/11, Adobe Photoshop 2022+, Google Drive for Desktop. Bản mới: bấm nút "Cập nhật" trong app.
 
 ## Chủ dự án
-`1_Setup_Training/` — mã nguồn + dữ liệu học. `SETUP.bat` → bộ cài trong `2_PhotoTK_App/`. Xem `1_Setup_Training/CHANGELOG.md`.
+`1_Setup_Training/` — mã nguồn + dữ liệu học. `SETUP.bat` → bộ cài trong `TKUP_Photo_Share/`. Xem `1_Setup_Training/CHANGELOG.md`.

@@ -1,9 +1,9 @@
 import os, sys, json
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 APP_NAME = f"PhotoTK v{VERSION}"
 
-# Thư mục gốc: dev = 1_Setup_Training (src/phototk), bản đóng gói = 2_PhotoTK_App (app/phototk)
+# Thư mục gốc: dev = 1_Setup_Training (src/phototk), bản đóng gói = TKUP_Photo_Share (app/phototk)
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 DEFAULTS = {
@@ -23,21 +23,27 @@ DEFAULTS = {
     "dark": 70, "bright": 200,
     "clip_hi": 0.04,
     "cast": 14.0,
+    "obstruct": 0.18,         # >= 18% khung bị khối nhòe che (người đi ngang/đầu sát máy) -> ảnh lỗi
+    "obstruct_low": 0.35,     # hoặc >= 35% nửa dưới khung bị che
     "use_photoshop": True,
     "long_edge": 2560,        # cạnh dài ảnh xuất (px)
     "jpeg_quality": 84,       # chất lượng JPEG xuất (nhẹ mà nét)
     "edit_strength": 1.0,     # mức cân bằng sáng/màu (0..1)
     "skin_smooth": 0.65,      # mức làm mịn da (0..1)
-    "skin_tone": 1.0,         # mức làm da trắng hồng (0..1)
+    "skin_tone": 0.85,        # mức đưa da về tông trắng hồng của ảnh mẫu (0..1)
     "mail_to": "kiet.nt@share4happy.com",   # luôn gửi link ảnh tới mail này
     "keep_reports": 5         # chỉ giữ báo cáo của 5 lần chạy gần nhất
 }
 
 
 def load_config():
+    """Thông số mặc định theo phiên bản + phần ghi đè chủ động trong config.json ("override": {...}).
+    config.json kiểu cũ (chép toàn bộ thông số của bản trước) bị bỏ qua, để bản cập nhật dùng thông số mới."""
     cfg = dict(DEFAULTS)
     p = os.path.join(ROOT, "config.json")
-    if os.path.exists(p):
+    try:
         with open(p, encoding="utf-8") as f:
-            cfg.update(json.load(f))
+            cfg.update(json.load(f).get("override", {}))
+    except Exception:
+        pass
     return cfg

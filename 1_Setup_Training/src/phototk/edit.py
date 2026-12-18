@@ -3,7 +3,7 @@ import os, tempfile
 from PIL import Image, ImageOps
 
 import numpy as np
-from .tune import load_style, params, crop_box
+from .tune import load_style, params, crop_box, harmonize
 from .retouch import retouch
 
 
@@ -29,12 +29,15 @@ def edit_all(kept, dest, cfg, progress, log):
         except Exception as e:
             log(f"KHÔNG kết nối được Photoshop ({e}) -> chỉ crop/resize, không chỉnh màu.")
             ps = None
+    for r in kept:   # thông số riêng từng ảnh, rồi đồng đều theo cảnh
+        r["acr"] = params(r["st"], style, r.get("iso"), cfg["edit_strength"])
+    log(f"Đồng đều màu theo {harmonize(kept)} cảnh.")
     for i, r in enumerate(kept, 1):
         name = os.path.splitext(r["file"])[0] + ".jpg"
         out = os.path.join(dest, name)
         ratio, box = crop_box(r["W"], r["H"], r["faces"])
-        acr = params(r["st"], style, r.get("iso"), cfg["edit_strength"])
-        r.update(ratio=ratio, angle_fix=r["angle"], acr=acr)
+        acr = r["acr"]
+        r.update(ratio=ratio, angle_fix=r["angle"])
         try:
             if ps:
                 ps.edit(os.path.abspath(r["path"]), tif, r["angle"], box, acr, cfg["long_edge"])

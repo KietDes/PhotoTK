@@ -3,7 +3,7 @@
 > File này là trí nhớ chính của dự án. Mở phiên mới (máy nào cũng được): AI đọc file này **trước tiên**.
 > Có quy tắc mới / chủ dự án duyệt điều gì / đổi công cụ / tiến độ thay đổi → ghi **ngay** vào đây.
 > Cuối phiên hoặc khi chủ dự án nói "Cập nhật bộ não": sửa file này rồi chạy `python BO_NAO/sao_luu_bo_nao.py`.
-> Cập nhật lần cuối: 18-12-2026 (v1.0.0, chờ GitHub Release + Google OAuth).
+> Cập nhật lần cuối: 18-12-2026 (v1.1.0 mã xong, chờ chủ dự án duyệt ảnh + dọn thư mục; chờ GitHub Release + Google OAuth).
 
 ---
 
@@ -25,7 +25,7 @@ Chủ dự án (KietDes) phát hành bản mới lên GitHub; người dùng kh�
 5. Khi cần chi tiết mã: đọc đúng module trong `1_Setup_Training/src/phototk/` (đọc theo đoạn, tiết kiệm token).
 6. Chỉ khi cần chi tiết cũ: `BO_NAO/LICH_SU_CHAT/` (lịch sử chat đã xuất ra Markdown). `1_Setup_Training/docs/BRAIN.md` là nhật ký kỹ thuật cũ (v0.1–v1.0), không cần đọc nếu file này đủ.
 
-Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls 2_PhotoTK_App`) rồi tóm tắt cho chủ dự án.
+Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls TKUP_Photo_Share`) rồi tóm tắt cho chủ dự án.
 
 ## 3. Quy tắc bắt buộc (chủ dự án đã chốt)
 - **Không dùng AI/dịch vụ trả phí.** Mọi phân tích chạy offline, miễn phí.
@@ -33,11 +33,14 @@ Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls
 - **Chỉ xuất JPG**, nhẹ mà nét (cạnh dài 2560, chất lượng 84, progressive, sRGB).
 - Tỉ lệ crop: 16:9, 9:16, 3:4, 4:3; crop theo bố cục (1/3, đối xứng, đường dẫn, toàn/trung/cận). **Không cắt đầu, không dư, không thiếu.**
 - Da: mịn vừa phải (không bệt, không biến dạng, giữ chi tiết quanh mặt), **trắng hồng nhưng không lố**, histogram tổng thể chuẩn. Chấp nhận chậm hơn để đẹp hơn.
+- **Tone trắng hồng chuẩn = 4 ảnh mẫu chủ dự án gửi 18-12** (chân dung studio): da L*≈80, a*≈14, b*≈2–5, nền vẫn giữ tương phản (tóc, mắt đậm). Áp cho cả mặt + cổ + tay.
+- **"Chậm mà chắc"**: ưu tiên chất lượng hơn tốc độ. Lỗi không được có: méo (nghiêng), cháy, trắng bệch, người đi ngang/vật che, không bố cục, ám vàng, ám xanh (sai nhiệt độ màu); các ảnh cùng cảnh phải đều màu.
+- **3 chế độ chạy**: Lọc tự động (30–45%) / **Lọc + chỉnh đủ N ảnh** (chủ dự án nhập N, app giữ đúng N ảnh đẹp nhất) / **Chỉnh hết không lọc**.
 - Thư mục xuất do chủ dự án tự chọn (trong Google Drive); tool chỉ lấy link Drive, không upload.
 - **Mail: làm xong luôn gửi tới kiet.nt@share4happy.com** (config `mail_to`), có thể gửi thêm người khác.
 - **Không lưu dữ liệu thừa**: chỉ đọc từ nơi được chọn, ghi tới nơi được chọn; không backup/file tạm còn sót; báo cáo chỉ giữ 5 lần gần nhất.
 - **Không sửa/xóa ảnh gốc.** Ảnh lỗi không được làm dừng cả lô.
-- 2 thư mục cấp cao: `1_Setup_Training` (mã, dữ liệu học, build) và `2_PhotoTK_App` (bộ cài phát hành).
+- 1 thư mục dự án tổng (lưu máy + đẩy GitHub) gồm: `1_Setup_Training` (mã, dữ liệu học, build) và `TKUP_Photo_Share` (mọi thứ để chia sẻ cho người khác: bộ cài + gói cập nhật + hướng dẫn). Cái gì không liên quan thì xóa.
 - Đóng gói: bộ cài 1 file, máy khác tải về bấm là cài; cập nhật từ xa (chủ phát hành, người khác chỉ dùng).
 - Mỗi lần "cải tiến": đọc feedback → sửa → đánh dấu done → tăng VERSION → CHANGELOG + bộ não → build → commit, tag `vX.Y.Z`, push → GitHub Release.
 - **Ghi bộ não mỗi phiên/mỗi thay đổi** (file này) và chạy script sao lưu.
@@ -52,7 +55,11 @@ Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls
 - Thư mục Claude tự tạo trong %APPDATA%/%LOCALAPPDATA% bị ảo hóa (chỉ app Claude thấy) → app người dùng cài vào `%USERPROFILE%\PhotoTK`.
 - **KHÔNG xóa/ghi đè thư mục app khi app đang chạy** (sự cố 18-12: build xóa một phần runtime v0.4 + settings.json, file vào thùng rác Drive).
 - Hệ số Camera Raw đo trên PS 23.5: +1EV ≈ +17 L*; Temp+1 ≈ +0.25 b*; Tint+1 ≈ +0.2 a*; Vibr+1 ≈ +0.065 chroma; Bk12 −1 ≈ −0.14 Lp5; Wh12 −1 ≈ −0.08 Lp95; Hi12 −1 ≈ −0.086 Lp95; Cr12 +1 ≈ −0.12 Lp5.
-- Đích màu (tune.TARGET): Lmed 54, Lface 66, Lp5 6, Lp95 90, b* −1; da đích retouch L* ~72, a* ~14, b* ~11 (giới hạn mỗi bước).
+- Đích màu v1.1 (tune.TARGET): mặt chủ thể L* 63, Lmed 50, Lp5 5; phơi sáng −0.6..+0.7 EV có vùng chết, ảnh có vùng cháy chỉ +0.3; cân trắng = điểm trắng 60% + da 40%, vùng chết ±2, Temp ±24, Tint ±10; da retouch đích L* 78, a* 14, b* 5 (tối đa +9 L*, −7 b*).
+- **Bài học v1.0**: đo sáng mặt bằng trung vị nhiều mặt (gồm khán giả tối) làm đẩy sáng +1.2 EV -> cháy/trắng. Chỉ đo mặt chủ thể. Ảnh sự kiện có màn LED: mặt thật sự tối (L*≈37) vì máy đo theo màn -> mở bằng Shadows + nâng vùng da, KHÔNG đẩy Exposure cả ảnh.
+- Cân trắng theo "vùng gần trung tính" đo nhầm tường be/gỗ -> dùng vùng sáng gần trung tính (chroma<12, L 55–97).
+- Đo "vật che khung" phải ở độ phân giải giải mã JPEG (~3000px), ở 1600px không phân biệt được.
+- Xoay thẳng theo cạnh đứng vùng giữa ảnh (LSD); cạnh ngang bị méo phối cảnh.
 - Da trong data_learn_2 vốn hồng tím (a*≈23, b*≈1) → kéo b* da cao sẽ gây ám vàng.
 - Dò nhắm mắt: Haar sai nhiều → dùng MediaPipe Face Landmarker (blendshape eyeBlink); mặt bằng YuNet.
 - Retouch an toàn: mask theo 478 điểm mốc (trừ mắt, mày, môi, viền) ∩ màu da YCrCb (loại tóc mái); mặt < 60px bỏ qua.
@@ -70,8 +77,8 @@ Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls
 |---|---|
 | Chạy dev | `cd 1_Setup_Training` → `python -m phototk` (PYTHONPATH=src) |
 | Lọc + chỉnh 1 thư mục (CLI) | `PYTHONPATH=src python -m phototk.filter IN OUT "Tên" [dd-mm-yyyy]` |
-| Build bộ cài + gói cập nhật | `1_Setup_Training/SETUP.bat` (= `python tools/build_app.py`, `--full` làm lại runtime) → `2_PhotoTK_App/PhotoTK_Setup_vX.zip` + `PhotoTK_update_vX.zip` |
-| Phát hành | `gh release create vX.Y.Z 2_PhotoTK_App/PhotoTK_Setup_vX.Y.Z.zip 2_PhotoTK_App/PhotoTK_update_vX.Y.Z.zip --repo KietDes/PhotoTK` |
+| Build bộ cài + gói cập nhật | `1_Setup_Training/SETUP.bat` (= `python tools/build_app.py`, `--full` làm lại runtime) → `TKUP_Photo_Share/PhotoTK_Setup_vX.zip` + `PhotoTK_update_vX.zip` |
+| Phát hành | `gh release create vX.Y.Z TKUP_Photo_Share/PhotoTK_Setup_vX.Y.Z.zip TKUP_Photo_Share/PhotoTK_update_vX.Y.Z.zip --repo KietDes/PhotoTK` |
 | Cài trên máy người dùng | giải nén Setup zip → `Cai dat PhotoTK.bat`; gỡ: `Go cai dat PhotoTK.bat` |
 | Sao lưu bộ não | `python BO_NAO/sao_luu_bo_nao.py` → xuất chat ra `BO_NAO/LICH_SU_CHAT/` + chép sang `C:\BO_NAO_BACKUP\4. PhotoTK\` |
 
@@ -92,7 +99,10 @@ Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hìn
 | Google Cloud project + Drive/Gmail API + OAuth client → `credentials.json` | ⏳ sau 2SV (Claude làm trong Browser) |
 | Thử gửi link Drive + mail thật | ⏳ |
 | Cài v1.0 thật trên máy chủ dự án (tắt app v0.4 cũ trước) | ⏳ |
-| Dọn `2_PhotoTK_App` còn sót runtime/app của v0.4 (chạy lại SETUP khi app cũ đã tắt) | ⏳ |
+| Dọn `TKUP_Photo_Share` còn sót runtime/ + thư mục giải nén v1.0.0 | ⏳ chờ chủ dự án xác nhận xóa |
+| v1.1 sửa chất lượng (cháy/trắng/ám màu/nghiêng/người đi ngang/bố cục) + 2 chế độ (đủ N ảnh, chỉnh hết) | ✅ mã + thử 28 ảnh / ⏳ chủ dự án duyệt contact sheet |
+| Đổi tên `2_PhotoTK_App` -> `TKUP_Photo_Share` | ✅ |
+| Build bộ cài v1.1.0 + GitHub Release | ⏳ sau khi duyệt ảnh |
 | Ý tưởng sau: phân loại cảnh 5W1H (CLIP offline), dò logo (ORB), tăng tốc Photoshop | 💡 |
 
 ## 7. Nhật ký thay đổi
@@ -101,6 +111,8 @@ Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hìn
 - **18-12-2026 (phiên 2)** — Feedback: ảnh chảy, ám vàng, lọc rác, crop cắt đầu, muốn da mịn trắng hồng, giao diện TKUP → v0.3.0 (Drive/Gmail) + v0.4.0 (lọc YuNet/MediaPipe, histogram, retouch Gaussian, UI mới). 86 ảnh → 34.
 - **18-12-2026 (phiên 3)** — Feedback: retouch biến dạng mặt, da trắng hồng vừa phải, crop theo bố cục, mail mặc định kiet.nt@share4happy.com, bộ cài 1 file + cập nhật từ xa, không dữ liệu thừa → **v1.0.0** (86 ảnh → 33, 137 giây). Tag v1.0.0 đã push. Chốt: không làm .exe (SAC). Cài GitHub CLI. Google Cloud bị chặn do chưa bật 2SV.
 - **18-12-2026 (phiên 3, cuối)** — Lập thư mục **BO_NAO/** (file này + LICH_SU_CHAT + script sao lưu sang `C:\BO_NAO_BACKUP`). `docs/BRAIN.md` giữ làm nhật ký kỹ thuật cũ; từ nay ghi vào BO_NAO.md.
+
+- **18-12-2026 (phiên 4)** — Feedback 14 ảnh lễ ký kết (méo, cháy, trắng, người đi ngang, không bố cục, vàng, xanh; lọc/chỉnh chưa đều) + 4 ảnh mẫu tone trắng hồng. Tìm ra lỗi đo sáng mặt (gồm khán giả) và cân trắng đo nhầm tường gỗ. Làm **v1.1.0**: chỉnh nhẹ tay + đồng đều theo cảnh, cân trắng điểm trắng+da, da trắng hồng theo mẫu (mặt+cổ+tay), xoay theo cạnh đứng, loại người đi ngang/vật che, crop không cắt ngang người, 3 chế độ (lọc tự động / đủ N ảnh / chỉnh hết), config chỉ ghi đè. Đổi `2_PhotoTK_App` -> `TKUP_Photo_Share`. Chờ chủ dự án duyệt + xác nhận danh sách xóa.
 
 ## 8. Câu lệnh mẫu cho chủ dự án
 - Mở phiên mới: **"Đọc BO_NAO/BO_NAO.md rồi kiểm tra thư mục, tóm tắt cho tôi đang làm tới đâu."**

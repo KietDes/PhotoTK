@@ -1,12 +1,12 @@
 """SETUP / BUILD: học gu màu + đóng gói PhotoTK thành bộ cài.
-Kết quả trong 2_PhotoTK_App/:
+Kết quả trong TKUP_Photo_Share/:
   PhotoTK_Setup_vX.Y.Z.zip   — bộ cài đầy đủ (giải nén, bấm "Cai dat PhotoTK.bat")
   PhotoTK_update_vX.Y.Z.zip  — gói cập nhật nhỏ (đưa lên GitHub Release để máy người dùng tự cập nhật)
 Bản dựng tạm nằm ở %LOCALAPPDATA%\\PhotoTK_build (ngoài Google Drive). Chạy: SETUP.bat  (--full: làm lại runtime)."""
 import os, sys, shutil, subprocess, json, zipfile, tempfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))      # 1_Setup_Training
-OUT = os.path.join(os.path.dirname(HERE), "2_PhotoTK_App")
+OUT = os.path.join(os.path.dirname(HERE), "TKUP_Photo_Share")
 STAGE = os.path.join(os.environ.get("LOCALAPPDATA", tempfile.gettempdir()), "PhotoTK_build", "PhotoTK")
 RT = os.path.join(STAGE, "runtime")
 sys.path.insert(0, os.path.join(HERE, "src"))
@@ -96,7 +96,8 @@ def main():
     shutil.copytree(os.path.join(HERE, "models"), os.path.join(STAGE, "models"), dirs_exist_ok=True)
     shutil.copy2(os.path.join(HERE, "style.json"), STAGE)
     with open(os.path.join(STAGE, "config.json"), "w", encoding="utf-8") as f:
-        json.dump({"_version": VERSION, **DEFAULTS}, f, indent=2, ensure_ascii=False)
+        json.dump({"_version": VERSION, "_ghi_chu": "Ghi đè thông số trong 'override', ví dụ {\"jpeg_quality\": 88}. "
+                   "Mặc định xem app/phototk/__init__.py (DEFAULTS).", "override": {}}, f, indent=2, ensure_ascii=False)
     with open(os.path.join(STAGE, "PhotoTK.bat"), "w", encoding="ascii", newline="\r\n") as f:
         f.write('@echo off\nstart "" /d "%~dp0app" "%~dp0runtime\\pythonw.exe" -E -s -m phototk\n')
     with open(os.path.join(STAGE, "Go cai dat PhotoTK.bat"), "w", encoding="ascii", newline="\r\n") as f:

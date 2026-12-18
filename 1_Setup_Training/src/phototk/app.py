@@ -35,7 +35,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(APP_NAME)
-        self.geometry("940x720")
+        self.geometry("940x800")
         self.minsize(820, 640)
         self.configure(bg=BG)
         self.q = queue.Queue()
@@ -44,6 +44,8 @@ class App(tk.Tk):
         self.v = {k: tk.StringVar(value=st.get(k, "")) for k in ("inp", "out", "event", "mail")}
         self.v["date"] = tk.StringVar(value=datetime.now().strftime("%d-%m-%Y"))
         self.send = tk.BooleanVar(value=st.get("send", True))
+        self.mode = tk.StringVar(value=st.get("mode", "filter"))
+        self.v["target"] = tk.StringVar(value=str(st.get("target", "")))
         self._style()
         self._header()
         nb = ttk.Notebook(self, style="T.TNotebook")
@@ -75,6 +77,7 @@ class App(tk.Tk):
         s.configure("Sky.Horizontal.TProgressbar", troughcolor=LIGHT, background=SKY, bordercolor=LIGHT,
                     lightcolor=SKY, darkcolor=SKY, thickness=14)
         s.configure("C.TCheckbutton", background=CARD, foreground=INK)
+        s.configure("C.TRadiobutton", background=CARD, foreground=INK)
 
     def _header(self):
         logo_bg = "#02317A"
@@ -162,6 +165,21 @@ class App(tk.Tk):
                         style="C.TCheckbutton").grid(row=6, column=1, sticky="w", pady=(4, 0))
         c.columnconfigure(1, weight=1)
 
+        # Chế độ xử lý
+        ttk.Label(c, text="Chế độ", style="L.TLabel").grid(row=7, column=0, sticky="nw", pady=(10, 0), padx=(0, 12))
+        m = ttk.Frame(c, style="Card.TFrame")
+        m.grid(row=7, column=1, columnspan=2, sticky="w", pady=(10, 0))
+        ttk.Radiobutton(m, text="Lọc tự động + chỉnh (giữ 30–45% ảnh đẹp nhất)", value="filter", variable=self.mode,
+                        style="C.TRadiobutton", command=self._mode_changed).grid(row=0, column=0, columnspan=3, sticky="w")
+        ttk.Radiobutton(m, text="Lọc + chỉnh đủ số ảnh:", value="target", variable=self.mode,
+                        style="C.TRadiobutton", command=self._mode_changed).grid(row=1, column=0, sticky="w")
+        self.target_entry = ttk.Entry(m, textvariable=self.v["target"], width=7)
+        self.target_entry.grid(row=1, column=1, sticky="w", padx=6)
+        ttk.Label(m, text="ảnh (tối thiểu, chọn ảnh đẹp nhất)", style="M.TLabel").grid(row=1, column=2, sticky="w")
+        ttk.Radiobutton(m, text="Chỉnh hết tất cả (không lọc)", value="all", variable=self.mode,
+                        style="C.TRadiobutton", command=self._mode_changed).grid(row=2, column=0, columnspan=3, sticky="w")
+        self._mode_changed()
+
         self.btn = ttk.Button(f, text="▶   RUN", style="Run.TButton", command=self._start)
         self.btn.pack(fill="x", pady=12)
 
@@ -174,6 +192,9 @@ class App(tk.Tk):
         self.log = tk.Text(c2, height=8, state="disabled", bg="#F7F9FC", fg=INK, relief="flat",
                            font=("Consolas", 9), padx=8, pady=6)
         self.log.pack(fill="both", expand=True)
+
+    def _mode_changed(self):
+        self.target_entry.configure(state="normal" if self.mode.get() == "target" else "disabled")
 
     def _pick(self, key):
         d = filedialog.askdirectory(initialdir=self.v[key].get() or None)
@@ -196,16 +217,27 @@ class App(tk.Tk):
         except ValueError:
             messagebox.showwarning(APP_NAME, "Ngày phải có dạng dd-mm-yyyy.")
             return
-        _save(SETTINGS, {**{k: v[k] for k in ("inp", "out", "event", "mail")}, "send": self.send.get()})
+        mode, target = self.mode.get(), None
+        if mode == "target":
+            try:
+                target = int(v["target"])
+                assert target > 0
+            except (ValueError, AssertionError):
+                messagebox.showwarning(APP_NAME, "Nhập số ảnh cần giữ (số nguyên lớn hơn 0).")
+                return
+        v["mode"], v["n"] = mode, target
+        _save(SETTINGS, {**{k: v[k] for k in ("inp", "out", "event", "mail")}, "send": self.send.get(),
+                         "mode": mode, "target": target or v["target"]})
         self.btn.configure(state="disabled")
-        self._write(f"== {datetime.now():%H:%M:%S} Bắt đầu: {v['event']}")
+        label = {"filter": "lọc tự động", "target": f"lọc đủ {target} ảnh", "all": "chỉnh hết, không lọc"}[mode]
+        self._write(f"== {datetime.now():%H:%M:%S} Bắt đầu: {v['event']} ({label})")
         threading.Thread(target=self._work, args=(v, self.send.get()), daemon=True).start()
 
     def _work(self, v, send):
         log = lambda m: self.q.put(("log", m))
         try:
             prog = lambda i, n, m: self.q.put(("prog", i, n, m))
-            dest, rep, s = run(v["inp"], v["out"], v["event"], v["date"], prog, log=log)
+            dest, rep, s = run(v["inp"], v["out"], v["event"], v["date"], prog, log=log, mode=v["mode"], target=v["n"])
             msg = (f"Xong: giữ {s['kept']}/{s['total']} ảnh (cứu thêm {s['rescued']}).\n"
                    f"Thư mục: {dest}\nBáo cáo: {rep}")
             if send:
@@ -309,6 +341,6 @@ def main():
         pass
     app = App()
     k = app.winfo_fpixels("1i") / 96
-    app.geometry(f"{int(940 * k)}x{int(720 * k)}")
+    app.geometry(f"{int(940 * k)}x{int(800 * k)}")
     app.minsize(int(820 * k), int(640 * k))
     app.mainloop()

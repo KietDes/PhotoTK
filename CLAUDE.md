@@ -17,7 +17,7 @@
   - `src/phototk/app.py` — giao diện tkinter + tab Feedback.
   - `src/phototk/updater.py` — cập nhật từ xa qua GitHub Releases; `install.py` — tạo lối tắt, kiểm tra Photoshop/Drive.
   - `tools/build_app.py` + `SETUP.bat` — học gu màu + dựng bản cài ở %LOCALAPPDATA%\PhotoTK_build, xuất zip (`--full` làm lại runtime).
-- `2_PhotoTK_App/` — (ngoài git) `PhotoTK_Setup_vX.zip` (bộ cài đầy đủ) + `PhotoTK_update_vX.zip` (gói cập nhật) + HUONG_DAN.txt.
+- `TKUP_Photo_Share/` — (ngoài git) `PhotoTK_Setup_vX.zip` (bộ cài đầy đủ) + `PhotoTK_update_vX.zip` (gói cập nhật) + HUONG_DAN.txt.
 - Máy người dùng: cài vào `%USERPROFILE%\PhotoTK` (runtime/, app/phototk, models/, config.json, style.json, feedback/, google/, reports/).
 
 ## Phát hành bản mới

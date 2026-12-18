@@ -1,5 +1,20 @@
 # CHANGELOG — PhotoTK
 
+## v1.1.0 — 18-12-2026 (chậm mà chắc: sửa méo/cháy/trắng/ám màu/người đi ngang/bố cục + 2 chế độ)
+Feedback chủ dự án (14 ảnh lễ ký kết LHU & Tuổi Trẻ, data_learn_1): tấm méo, tấm cháy, tấm trắng, tấm người đi ngang, tấm không bố cục, tấm vàng, tấm xanh; lọc chưa chuẩn, chỉnh chưa đều. Gửi kèm 4 ảnh mẫu tone trắng hồng.
+- Nguyên nhân chính đã sửa: độ sáng mặt lấy trung vị 6 mặt lớn nhất (gồm khán giả tối phía sau) -> đẩy phơi sáng +1.2 EV -> cháy/trắng bệch. Nay chỉ đo MẶT CHỦ THỂ (mặt lớn nhất + mặt cỡ >= 60%).
+- Chỉnh nhẹ tay: phơi sáng có vùng chết, giới hạn −0.6..+0.7 EV; ảnh đã có vùng cháy (màn LED, cửa sổ) chỉ +0.3 EV, mặt tối được mở bằng Shadows + nâng riêng vùng da. Highlights/Shadows/Vibrance/Clarity không còn mặc định ở mức tối đa.
+- Cân trắng mới: theo điểm trắng (áo trắng, trần, tường trắng; bỏ vùng cháy) 60% + da mặt 40%, vùng chết ±2, giới hạn Temp ±24, Tint ±10. Hết đo nhầm tường be/gỗ (trước: tấm xanh −20 / tấm vàng).
+- Đồng đều theo cảnh: ảnh chụp liền nhau cùng ánh sáng dùng chung cân trắng (70% trung vị nhóm), phơi sáng kéo về trung vị nhóm.
+- Tông da TRẮNG HỒNG theo ảnh mẫu chủ dự án (đo được da L*≈80, a*≈14, b*≈2–5): da đích L* 78, a* 14, b* 5; áp cho mọi vùng da cùng người (mặt + cổ + vai + tay) để không "mặt trắng cổ vàng"; nâng sáng theo tỉ lệ (giữ khối), giới hạn +9 L*, −7 b* mỗi ảnh.
+- Xoay thẳng: đo cạnh ĐỨNG ở giữa ảnh (LSD) thay cho cạnh ngang (bị méo phối cảnh), 0.4–3.5°, phải >= 60% độ dài cạnh đồng ý.
+- Lọc: phát hiện người đi ngang / đầu sát máy / vật chắn (khối nhòe có chi tiết che >= 18% khung hoặc >= 35% nửa dưới) -> loại.
+- Bố cục: không cắt ngang đầu bất kỳ ai (kể cả mặt nhỏ), phạt crop sâu và cắt gối mạnh hơn.
+- 2 chế độ mới trên giao diện: "Lọc + chỉnh đủ N ảnh" (giữ đúng N ảnh đẹp nhất; thiếu thì cứu dần ảnh lỗi nhẹ -> trùng khung -> lỗi nặng) và "Chỉnh hết tất cả (không lọc)". Chế độ cũ "Lọc tự động 30–45%" vẫn giữ.
+- config.json chỉ chứa phần ghi đè ("override"); bản cập nhật không còn bị thông số cũ đè.
+- Thư mục phát hành đổi tên `2_PhotoTK_App` -> `TKUP_Photo_Share` (để chia sẻ cho người khác).
+- Thử: 14 ảnh lỗi data_learn_1 (49 giây) + 14 ảnh data_learn_2 chế độ đủ 6 ảnh (23 giây).
+
 ## v1.0.0 — 18-12-2026 (phát hành)
 - Retouch an toàn: chỉ vùng da thật theo 478 điểm mốc MediaPipe (trừ mắt, lông mày, môi, tóc mái, viền mặt) -> hết biến dạng/mất chi tiết quanh mặt. Gaussian tách tần số giữ 85% kết cấu, làm đều màu chỉ trong vùng da.
 - Tông da trắng hồng theo đích (L*~72, a*~14, b*~11), giới hạn mỗi bước (không lố); histogram tổng thể giữ chuẩn.

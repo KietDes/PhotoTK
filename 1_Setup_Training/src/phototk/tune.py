@@ -1,4 +1,4 @@
-"""Đo histogram/màu, tính thông số Camera Raw và khung crop cho từng ảnh."""
+"""Đo histogram/màu, tính thông số Camera Raw (nhẹ tay, đồng đều theo cảnh), góc nghiêng và khung crop."""
 import os, json, math
 import numpy as np, cv2
 
@@ -7,62 +7,89 @@ from . import ROOT
 STYLE_FILE = os.path.join(ROOT, "style.json")
 # Độ nhạy thanh trượt Camera Raw đo trên Photoshop 23.5 (đơn vị L*/a*/b* trên mỗi nấc)
 SENS = {"ev": 17.0, "temp": 0.25, "tint": 0.2, "bk": 0.14, "hi": 0.086, "cr_lo": 0.12}
-# Đích cân bằng: histogram trải đủ đen-trắng, mặt sáng, màu trung tính, da trắng hồng
-TARGET = {"Lmed": 54.0, "Lface": 66.0, "Lp5": 6.0, "Lp95": 90.0, "a": 0.0, "b": -1.0,
-          "skin_a": 16.0, "skin_b": 10.0}
+# Đích ở bước Photoshop: mặt chủ thể sáng vừa, vùng trắng trung tính. Tông "trắng hồng" của da
+# (theo ảnh mẫu chủ dự án duyệt: da L*≈80, a*≈14, b*≈2–5) làm ở bước retouch, chỉ trên vùng da.
+TARGET = {"Lface": 63.0, "Lmed": 50.0, "Lp5": 5.0, "skin_a": 14.0, "skin_b": 10.0}
+LIMIT = {"ev_up": 0.7, "ev_dn": -0.6, "temp": 24, "tint": 10}
+
+
+def _main_faces(faces):
+    """Mặt chủ thể: mặt lớn nhất + các mặt cỡ >= 60% mặt lớn nhất (tối đa 3). Khán giả nhỏ phía sau không tính."""
+    big = [f for f in faces if f[2] >= 0.02]
+    if not big:
+        return []
+    return [f for f in big if f[2] >= 0.6 * big[0][2]][:3]
 
 
 def stats(rgb, faces=()):
-    """Thống kê Lab: histogram độ sáng (L 0..100), màu trung tính (a,b), độ bão hòa, sáng & màu da mặt."""
+    """Thống kê Lab: histogram độ sáng (L 0..100), điểm trắng (a,b), độ bão hòa, sáng & màu da MẶT CHỦ THỂ."""
     h, w = rgb.shape[:2]
     small = cv2.resize(rgb, (max(1, w // 4), max(1, h // 4)), interpolation=cv2.INTER_AREA)
     lab = cv2.cvtColor(small, cv2.COLOR_RGB2LAB).reshape(-1, 3).astype(np.float32)
     L, a, b = lab[:, 0] * 100 / 255, lab[:, 1] - 128, lab[:, 2] - 128
     ch = np.hypot(a, b)
-    m = (ch < 18) & (L > 25) & (L < 92)      # vùng gần trung tính để đo cân bằng trắng
-    if m.sum() < 200:
-        m = L >= 0
     s = {"Lmed": float(np.median(L)), "Lp5": float(np.percentile(L, 5)), "Lp95": float(np.percentile(L, 95)),
-         "a": float(np.median(a[m])), "b": float(np.median(b[m])), "chroma": float(ch.mean()),
-         "clip": float((L > 98).mean())}
-    fl, sa, sb = [], [], []
-    for x, y, fw, fh in faces[:6]:   # mặt (tọa độ chuẩn hóa 0..1)
+         "chroma": float(ch.mean()), "clip": float((L > 98).mean())}
+    # Điểm trắng: các vùng sáng gần trung tính (áo trắng, trần, tường trắng) — bỏ vùng cháy và màn LED
+    m = (ch < 12) & (L > 55) & (L < 97)
+    s["white_frac"] = float(m.mean())
+    if m.sum() > 100:
+        wm = m & (L >= np.percentile(L[m], 60))
+        s["a"], s["b"] = float(np.median(a[wm])), float(np.median(b[wm]))
+    else:
+        s["a"] = s["b"] = 0.0
+    fl, sa, sb, ws = [], [], [], []
+    for x, y, fw, fh in _main_faces(faces):
         x0, y0 = int(x * w + fw * w * 0.2), int(y * h + fh * h * 0.25)
         roi = rgb[y0:int(y0 + fh * h * 0.6), x0:int(x0 + fw * w * 0.6)]   # giữa mặt, tránh tóc/nền
         if roi.size < 30:
             continue
         lb = cv2.cvtColor(roi, cv2.COLOR_RGB2LAB).reshape(-1, 3).astype(np.float32)
         ycc = cv2.cvtColor(roi, cv2.COLOR_RGB2YCrCb).reshape(-1, 3)
-        sk = (ycc[:, 1] > 133) & (ycc[:, 1] < 175) & (ycc[:, 2] > 77) & (ycc[:, 2] < 130)
+        sk = (ycc[:, 0] > 50) & (ycc[:, 1] > 133) & (ycc[:, 1] < 175) & (ycc[:, 2] > 77) & (ycc[:, 2] < 130)
         if sk.sum() > 15:
             fl.append(float(np.median(lb[sk, 0])) * 100 / 255)
             sa.append(float(np.median(lb[sk, 1])) - 128)
             sb.append(float(np.median(lb[sk, 2])) - 128)
+            ws.append(fw)
     if fl:
-        s.update(Lface=float(np.median(fl)), skin_a=float(np.median(sa)), skin_b=float(np.median(sb)))
+        wt = np.array(ws) / sum(ws)
+        s.update(Lface=float(np.dot(fl, wt)), skin_a=float(np.dot(sa, wt)), skin_b=float(np.dot(sb, wt)))
     return s
 
 
+_LSD = None
+
+
 def tilt(gray):
-    """Góc nghiêng (độ) chỉ từ các đường gần NGANG dài (sân khấu, backdrop, mái); 0 nếu không chắc chắn."""
+    """Góc nghiêng (độ, dương = ảnh xoay chiều kim đồng hồ). Dựa trên cạnh ĐỨNG ở vùng giữa ảnh (cột, cửa,
+    màn hình, khung tường) — không bị méo phối cảnh như cạnh ngang. Trả 0 nếu không đủ chắc chắn."""
+    global _LSD
     H, W = gray.shape
-    edges = cv2.Canny(cv2.GaussianBlur(gray, (5, 5), 0), 60, 160)
-    lines = cv2.HoughLinesP(edges, 1, np.pi / 720, 100, minLineLength=W // 5, maxLineGap=6)
+    if _LSD is None:
+        _LSD = cv2.createLineSegmentDetector()
+    lines = _LSD.detect(cv2.GaussianBlur(gray, (3, 3), 0))[0]
     if lines is None:
         return 0.0
-    ang, wts = [], []
+    v, wv = [], []
     for x1, y1, x2, y2 in lines[:, 0]:
-        a = math.degrees(math.atan2(y2 - y1, x2 - x1))
-        a = (a + 90) % 180 - 90
-        if abs(a) < 4:
-            ang.append(a)
-            wts.append(math.hypot(x2 - x1, y2 - y1))
-    if len(ang) < 10:
+        ln = math.hypot(x2 - x1, y2 - y1)
+        if ln < H / 10 or not (0.15 * W < (x1 + x2) / 2 < 0.85 * W):
+            continue
+        d = (math.degrees(math.atan2(y2 - y1, x2 - x1)) % 180) - 90
+        if abs(d) < 5:
+            v.append(d)
+            wv.append(ln)
+    if len(v) < 4 or sum(wv) < 1.2 * H:
         return 0.0
-    ang = np.array(ang)
-    med = float(np.average(ang, weights=wts))
-    agree = float(np.mean(np.abs(ang - med) < 0.6))     # đa số đường phải đồng ý
-    return round(med, 2) if 0.7 <= abs(med) <= 2.5 and agree >= 0.6 else 0.0
+    v, wv = np.array(v), np.array(wv)
+    bins = np.arange(-5, 5.01, 0.25)
+    hist, _ = np.histogram(v, bins, weights=wv)
+    k = int(hist.argmax())
+    sel = (v >= bins[k] - 0.25) & (v < bins[k + 1] + 0.25)
+    ang = float(np.average(v[sel], weights=wv[sel]))
+    share = float(wv[sel].sum() / wv.sum())
+    return round(ang, 2) if 0.4 <= abs(ang) <= 3.5 and share >= 0.6 else 0.0
 
 
 def learn_style(folder):
@@ -90,41 +117,85 @@ def _c(v, lo, hi):
     return int(round(max(lo, min(hi, v))))
 
 
-def params(st, style=None, iso=None, strength=1.0):
-    """Thông số Camera Raw: cân histogram (đen-trung-sáng), ưu tiên mặt, cân nhiệt độ màu về trung tính/da hồng."""
+def _soft(x, dead):
+    """Bỏ phần lệch nhỏ (vùng chết) — ảnh đã ổn thì không đụng."""
+    return math.copysign(max(0.0, abs(x) - dead), x)
+
+
+def cast(st):
+    """Ước lượng ám màu (da, db) theo điểm trắng (60%) + da mặt (40%). Dương = ám vàng (b) / ám hồng (a)."""
     T = TARGET
-    ev_mid = (T["Lmed"] - st["Lmed"]) / SENS["ev"]
-    ev = ev_mid
-    if "Lface" in st:   # mặt quyết định 65%
-        ev = 0.65 * (T["Lface"] - st["Lface"]) / SENS["ev"] + 0.35 * ev_mid
-    ev = max(-1.2, min(1.2, ev * strength))
-    shift = SENS["ev"] * ev * 0.55          # vùng tối/sáng dịch ít hơn vùng giữa
-    cr = 10
-    lo = st["Lp5"] + shift - cr * SENS["cr_lo"]
-    hi = st["Lp95"] + shift
-    p = {"Ex12": round(ev, 2), "Cr12": cr,
-         "Bk12": _c(-(lo - T["Lp5"]) / SENS["bk"], -60, 15),
-         "Hi12": _c(-(hi - T["Lp95"]) / SENS["hi"] - 600 * st["clip"], -80, 0),
-         "Wh12": -15 if st["clip"] > 0.02 else 0,
-         "Sh12": 0}
-    if "Lface" in st:   # mặt còn tối sau khi chỉnh phơi sáng -> mở vùng tối
-        face_after = st["Lface"] + SENS["ev"] * ev
-        p["Sh12"] = _c((T["Lface"] - face_after) * 2.5, 0, 40)
-    # Cân bằng trắng: 50% theo vùng trung tính, 50% theo màu da (nếu có)
-    t_n = -(st["b"] - T["b"]) / SENS["temp"]
-    i_n = -(st["a"] - T["a"]) / SENS["tint"]
-    if "skin_b" in st:
-        t = 0.7 * t_n - 0.3 * (st["skin_b"] - T["skin_b"]) / SENS["temp"]
-        i = 0.6 * i_n - 0.4 * (st["skin_a"] - T["skin_a"]) / SENS["tint"]
+    has_w = st.get("white_frac", 0) >= 0.02
+    has_s = "skin_b" in st
+    if has_w and has_s:
+        db = 0.6 * st["b"] + 0.4 * (st["skin_b"] - T["skin_b"])
+        da = 0.6 * st["a"] + 0.4 * (st["skin_a"] - T["skin_a"])
+    elif has_w:
+        db, da = st["b"], st["a"]
+    elif has_s:
+        db, da = st["skin_b"] - T["skin_b"], st["skin_a"] - T["skin_a"]
     else:
-        t, i = t_n, i_n
-    p["Temp"] = _c(0.7 * t * strength, -20, 6)   # không làm ấm/vàng thêm nhiều
-    p["Tint"] = _c(0.5 * i * strength, -12, 8)
-    p["Vibr"] = _c(((style or {}).get("chroma", 15) - st["chroma"]) * 4, 0, 12)
-    p["Cl12"] = 8
-    p["Shrp"] = 35
+        return 0.0, 0.0
+    return _soft(da, 2.0), _soft(db, 2.0)
+
+
+def params(st, style=None, iso=None, strength=1.0):
+    """Thông số Camera Raw NHẸ TAY: phơi sáng theo mặt chủ thể, giữ vùng sáng (không cháy), cân trắng
+    theo điểm trắng + da, có vùng chết và giới hạn. Ảnh đã đẹp thì gần như giữ nguyên."""
+    T, Lm = TARGET, LIMIT
+    if "Lface" in st:
+        ev = 0.75 * (T["Lface"] - st["Lface"]) / SENS["ev"] + 0.25 * (T["Lmed"] - st["Lmed"]) / SENS["ev"]
+    else:
+        ev = (T["Lmed"] - st["Lmed"]) / SENS["ev"]
+    ev = _soft(ev, 0.12) * strength
+    if st["clip"] > 0.05 and ev > 0:        # đã có vùng cháy (màn LED, cửa sổ): không đẩy sáng nhiều
+        ev = min(ev, 0.3)
+    ev = max(Lm["ev_dn"], min(Lm["ev_up"], ev))
+    p = {"Ex12": round(ev, 2), "Cr12": 5}
+    p95 = st["Lp95"] + SENS["ev"] * ev * 0.5
+    p["Hi12"] = _c(-max(0, p95 - 92) / SENS["hi"] - 150 * st["clip"], -45, 0)
+    p["Wh12"] = -10 if st["clip"] > 0.02 or p95 > 96 else 0
+    lo = st["Lp5"] + SENS["ev"] * ev * 0.4 - p["Cr12"] * SENS["cr_lo"]
+    p["Bk12"] = _c(-(lo - T["Lp5"]) / SENS["bk"] * 0.6, -25, 10)
+    p["Sh12"] = 0
+    if "Lface" in st:   # mặt còn tối (ngược sáng) -> mở vùng tối vừa phải
+        p["Sh12"] = _c((T["Lface"] - (st["Lface"] + SENS["ev"] * ev)) * 2.0, 0, 25)
+    da, db = cast(st)
+    p["Temp"] = _c(-0.8 * db / SENS["temp"] * strength, -Lm["temp"], Lm["temp"])
+    p["Tint"] = _c(-0.6 * da / SENS["tint"] * strength, -Lm["tint"], Lm["tint"])
+    p["Vibr"] = _c(((style or {}).get("chroma", 15) - st["chroma"]) * 2, 0, 8)
+    p["Cl12"] = 5
+    p["Shrp"] = 30
     p["LNR"] = 25 if (iso or 0) >= 3200 else 15 if (iso or 0) >= 1600 else 5
     return p
+
+
+def harmonize(rows, gap=180, color=18.0):
+    """Đồng đều theo cảnh: các ảnh chụp liền nhau, cùng không gian/ánh sáng -> cân trắng gần như giống nhau,
+    phơi sáng kéo về trung vị nhóm. Tránh tấm xanh tấm vàng trong cùng một cảnh."""
+    rows = sorted(rows, key=lambda r: (r.get("time") or 0, r["file"]))
+    groups = []
+    for r in rows:
+        if groups:
+            p = groups[-1][-1]
+            dt = abs((r.get("time") or 0) - (p.get("time") or 0))
+            diff = float(np.abs(np.array(r["thumb"]) - np.array(p["thumb"])).mean())
+            if dt <= gap and diff <= color:
+                groups[-1].append(r)
+                continue
+        groups.append([r])
+    for g in groups:
+        if len(g) < 2:
+            continue
+        mt = float(np.median([r["acr"]["Temp"] for r in g]))
+        mi = float(np.median([r["acr"]["Tint"] for r in g]))
+        me = float(np.median([r["acr"]["Ex12"] for r in g]))
+        for r in g:
+            a = r["acr"]
+            a["Temp"] = int(round(0.3 * a["Temp"] + 0.7 * mt))
+            a["Tint"] = int(round(0.3 * a["Tint"] + 0.7 * mi))
+            a["Ex12"] = round(0.7 * a["Ex12"] + 0.3 * me, 2)
+    return len(groups)
 
 
 NAMES = {4 / 3: "4x3", 16 / 9: "16x9", 3 / 4: "3x4", 9 / 16: "9x16"}
@@ -143,6 +214,15 @@ def _inside(box, b):
     return box[0] <= b[0] + 1e-4 and box[1] <= b[1] + 1e-4 and b[2] <= box[2] + 1e-4 and b[3] <= box[3] + 1e-4
 
 
+def _cut(box, b):
+    """Khung cắt ngang một phần đáng kể (10–90%) của vùng b."""
+    iw = max(0, min(box[2], b[2]) - max(box[0], b[0]))
+    ih = max(0, min(box[3], b[3]) - max(box[1], b[1]))
+    area = max(1e-9, (b[2] - b[0]) * (b[3] - b[1]))
+    f = iw * ih / area
+    return 0.1 < f < 0.9
+
+
 def crop_box(W, H, faces, min_frac=0.45):
     """Crop theo bố cục: giữ trọn đầu mọi người, mắt chủ thể gần đường 1/3, chủ thể chiếm vừa khung
     (không dư/thiếu), không cắt ngang chân/khớp gối; tự chọn toàn/trung/cận và 1 trong 4 tỉ lệ.
@@ -154,6 +234,8 @@ def crop_box(W, H, faces, min_frac=0.45):
     if not big:   # không có người rõ: giữ toàn cảnh, chỉ đổi tỉ lệ
         return NAMES[main], [round(v, 4) for v in _window(A, main, 0.5, 0.5)]
     heads = [[x - 0.35 * w, y - 0.9 * h, x + 1.35 * w, y + 1.25 * h] for x, y, w, h in big]
+    # đầu của MỌI người thấy được (kể cả mặt nhỏ): khung không được cắt ngang -> hoặc giữ trọn, hoặc bỏ hẳn
+    others = [[x - 0.35 * w, y - 0.6 * h, x + 1.35 * w, y + 1.2 * h] for x, y, w, h in faces[:30] if w >= 0.008]
     hx0, hy0 = max(0, min(b[0] for b in heads)), max(0, min(b[1] for b in heads))
     hx1 = min(1, max(b[2] for b in heads))
     bx0, bx1 = max(0, min(x - 0.9 * w for x, y, w, h in big)), min(1, max(x + 1.9 * w for x, y, w, h in big))
@@ -175,6 +257,8 @@ def crop_box(W, H, faces, min_frac=0.45):
                 box = _window(A, R, cx, cy, s)
                 if not all(_inside(box, [max(0, b[0]), max(0, b[1]), min(1, b[2]), min(1, b[3])]) for b in heads):
                     continue                                               # không bao giờ cắt đầu
+                if any(_cut(box, o) for o in others):
+                    continue                                               # không cắt ngang người khác
                 # chân: hoặc thấy đủ (toàn thân) hoặc cắt từ hông trở lên (trung/cận), tránh gối/cổ chân
                 k = (box[3] - my) / mh
                 leg = 0.0 if box[3] >= by1 - 1e-3 or k <= 4.3 else (1.0 if 4.8 <= k <= 7.0 else 0.4)
@@ -187,7 +271,7 @@ def crop_box(W, H, faces, min_frac=0.45):
                 rx = ((gx if group else ex) - box[0]) / (box[2] - box[0])
                 third = min(abs(rx - t) for t in ((0.5,) if group else (1 / 3, 0.5, 2 / 3)))
                 orient = 0.0 if (R >= 1) == land else 0.6
-                score = -3.0 * leg - 4.0 * lack - 2.0 * third - 0.8 * (1 - s) - orient - (0.3 if R in (16 / 9, 9 / 16) else 0)
+                score = -6.0 * leg - 4.0 * lack - 2.0 * third - 2.5 * (1 - s) - orient - (0.3 if R in (16 / 9, 9 / 16) else 0)
                 if best is None or score > best[0]:
                     best = (score, R, box)
     if best is None:   # đông người/sát mép: khung lớn nhất căn theo đầu
