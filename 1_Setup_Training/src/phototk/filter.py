@@ -7,19 +7,9 @@ from PIL import Image, ImageOps
 
 from . import ROOT, load_config
 from .tune import stats, tilt
+from .faces import detect, expression
 
 EXTS = (".jpg", ".jpeg")
-_det = {}
-
-
-def _detectors():
-    if not _det:
-        d = cv2.data.haarcascades
-        _det["face"] = cv2.CascadeClassifier(d + "haarcascade_frontalface_default.xml")
-        _det["eye"] = cv2.CascadeClassifier(d + "haarcascade_eye_tree_eyeglasses.xml")
-    return _det["face"], _det["eye"]
-
-
 def _lap(g):
     return float(cv2.Laplacian(g, cv2.CV_64F).var())
 
@@ -32,8 +22,13 @@ def _shot_time(ex):
         return None
 
 
+def _hash(g, n=16):
+    d = cv2.resize(g, (n + 1, n), interpolation=cv2.INTER_AREA)
+    return int("".join("1" if b else "0" for b in (d[:, 1:] > d[:, :-1]).flatten()), 2)
+
+
 def analyze(path, work=1600):
-    """Đo các chỉ số của 1 ảnh. Đọc JPEG ở độ phân giải giảm để chạy nhanh."""
+    """Đo các chỉ số của 1 ảnh (đọc JPEG ở độ phân giải giảm để chạy nhanh)."""
     r = {"file": os.path.basename(path), "path": path}
     try:
         im = Image.open(path)
@@ -46,47 +41,41 @@ def analyze(path, work=1600):
         rgb = np.asarray(im)
         g = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
         H, W = g.shape
-        face_c, eye_c = _detectors()
+        r["W"], r["H"] = W, H
 
-        faces = face_c.detectMultiScale(g, 1.1, 6, minSize=(max(36, W // 45),) * 2)
-        faces = sorted(faces, key=lambda f: f[2] * f[3], reverse=True)[:4]
-        r["nfaces"] = len(faces)
+        faces = detect(rgb)                                   # YuNet, lớn -> nhỏ
+        clear = [f for f in faces if f[2] >= 0.025 * W][:8]  # mặt rõ = chủ thể
+        r["nfaces"], r["nclear"] = len(faces), len(clear)
+        r["faces"] = [[round(x / W, 4), round(y / H, 4), round(w / W, 4), round(h / H, 4)]
+                      for x, y, w, h, _ in faces[:30]]
 
-        # Độ nét: ưu tiên vùng mặt, không có mặt thì lấy vùng nét nhất (chủ thể)
+        # Độ nét: vùng mặt chủ thể (nếu có) và vùng nét nhất của ảnh
         tiles = [_lap(g[y:y + H // 4, x:x + W // 4])
                  for y in range(0, H - H // 4 + 1, H // 4) for x in range(0, W - W // 4 + 1, W // 4)]
-        tile_sharp = float(np.percentile(tiles, 90))
-        face_sharp, closed, checked, cut = 0.0, 0, 0, False
-        for i, (x, y, w, h) in enumerate(faces):
-            roi = g[y:y + h, x:x + w]
-            face_sharp = max(face_sharp, _lap(cv2.resize(roi, (160, 160), interpolation=cv2.INTER_AREA)))
-            if w >= 120:  # chỉ xét mắt khi mặt đủ lớn
-                checked += 1
-                eyes = eye_c.detectMultiScale(roi[: int(h * 0.6)], 1.1, 4, minSize=(w // 9,) * 2)
-                if len(eyes) == 0:
-                    closed += 1
-            if i == 0 and (y < H * 0.01 or x <= 1 or x + w >= W - 1):
-                cut = True
-        r["sharp"] = round(max(face_sharp, tile_sharp), 1)
-        r["eyes_closed"] = checked > 0 and closed / checked >= 0.5
-        r["head_cut"] = cut
+        r["sharp_bg"] = round(float(np.percentile(tiles, 90)), 1)
+        fs = [_lap(cv2.resize(g[int(y):int(y + h), int(x):int(x + w)], (112, 112), interpolation=cv2.INTER_AREA))
+              for x, y, w, h, _ in clear[:4]]
+        r["sharp_face"] = round(max(fs), 1) if fs else 0.0
 
-        # Ánh sáng & màu
+        # Biểu cảm các mặt chủ thể (MediaPipe)
+        exs = [expression(rgb, f) for f in clear[:6]]
+        main = exs[0] if exs else None
+        exs = [e for e in exs if e]
+        r["blink_main"] = round(main["blink"], 2) if main else 0.0
+        r["closed_ratio"] = round(sum(e["blink"] > 0.5 for e in exs) / len(exs), 2) if exs else 0.0
+        r["smile"] = round(float(np.mean([e["smile"] for e in exs])), 2) if exs else 0.0
+        r["odd_mouth"] = bool(main and main["jaw"] > 0.55 and main["smile"] < 0.25)
+        r["head_cut"] = any(y < 0.01 * H or x <= 1 or x + w >= W - 1 for x, y, w, h, _ in clear[:3])
+        r["face_rel"] = round(clear[0][2] / W, 3) if clear else 0.0
+
         r["L"] = round(float(g.mean()), 1)
         r["hi"] = round(float((g >= 250).mean()), 4)
-        small = cv2.resize(rgb, (W // 4, H // 4), interpolation=cv2.INTER_AREA)
-        lab = cv2.cvtColor(small, cv2.COLOR_RGB2LAB).reshape(-1, 3).astype(np.float32)
-        r["cast"] = round(float(math.hypot(lab[:, 1].mean() - 128, lab[:, 2].mean() - 128)), 1)
-
-        # Dữ liệu cho bước chỉnh: mặt (chuẩn hóa), thống kê màu, góc nghiêng
-        r["W"], r["H"] = W, H
-        r["faces"] = [[round(x / W, 4), round(y / H, 4), round(w / W, 4), round(h / H, 4)] for x, y, w, h in faces]
         r["st"] = stats(rgb, r["faces"])
+        r["cast"] = round(math.hypot(r["st"]["a"], r["st"]["b"]), 1)
         r["angle"] = tilt(g)
-
-        # dHash để dò ảnh trùng khung hình
-        d = cv2.resize(g, (9, 8), interpolation=cv2.INTER_AREA)
-        r["hash"] = int("".join("1" if b else "0" for b in (d[:, 1:] > d[:, :-1]).flatten()), 2)
+        r["hash"] = _hash(g)
+        r["thumb"] = cv2.resize(cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB), (8, 6), interpolation=cv2.INTER_AREA
+                                ).astype(np.float32).flatten().tolist()
     except Exception as e:
         r["err"] = str(e)
     return r
@@ -96,46 +85,58 @@ def _score(rows, cfg):
     ok = [r for r in rows if "err" not in r]
     if not ok:
         return
-    sh = np.array([r["sharp"] for r in ok])
-    pct = sh.argsort().argsort() / max(len(ok) - 1, 1)
-    for r, p in zip(ok, pct):
-        bad, fix = [], []
-        if r["sharp"] < cfg["blur_abs"] or (p < cfg["blur_pct"] and r["sharp"] < 2 * cfg["blur_abs"]):
+    med_face = np.median([r["sharp_face"] for r in ok if r["nclear"]] or [1])
+    med_bg = np.median([r["sharp_bg"] for r in ok])
+    for r in ok:
+        bad, soft, fix = [], [], []
+        rel = r["sharp_face"] / med_face if r["nclear"] else r["sharp_bg"] / med_bg
+        r["sharp_rel"] = round(float(rel), 2)
+        if rel < cfg["blur_rel"] or r["sharp_bg"] < cfg["blur_abs"]:
             bad.append("mờ/out nét")
-        if r["eyes_closed"]:  # bộ dò mắt Haar chưa tin cậy -> chỉ trừ điểm
-            fix.append("nghi nhắm mắt")
+        if r["blink_main"] > cfg["blink"] or (r["nclear"] >= 2 and r["closed_ratio"] >= 0.4):
+            bad.append("nhắm mắt")
         if r["head_cut"]:
             bad.append("cắt mặt/đầu")
         if r["L"] < cfg["too_dark"] or r["L"] > cfg["too_bright"]:
             bad.append("sáng/tối quá mức")
-        elif r["L"] < cfg["dark"]:
+        if r["nclear"] == 0:
+            soft.append("không có chủ thể rõ")
+        if r["odd_mouth"]:
+            fix.append("biểu cảm méo/đang nói")
+        if r["L"] < cfg["dark"]:
             fix.append("thiếu sáng")
         elif r["L"] > cfg["bright"] or r["hi"] > cfg["clip_hi"]:
             fix.append("cháy sáng")
         if r["cast"] > cfg["cast"]:
             fix.append("ám màu")
-        r["bad"], r["fix"] = bad, fix
-        r["score"] = round(60 * float(p) + 10 * (r["nfaces"] > 0)
-                           - 10 * abs(r["L"] - 125) / 125 - 6 * len(fix) - 35 * len(bad), 1)
+        r["bad"], r["soft"], r["fix"] = bad, soft, fix
+        r["score"] = round(35 * min(rel, 1.5) / 1.5 + 12 * min(r["nclear"], 5) / 5 + 12 * r["smile"]
+                           + 120 * min(r["face_rel"], 0.1) - 10 * r["blink_main"]
+                           - 5 * len(fix) - 15 * len(soft) - 40 * len(bad), 1)
+
+
+def _same(a, b, cfg):
+    """Hai ảnh cùng khung hình/khoảnh khắc?"""
+    dt = abs(a["time"] - b["time"]) if a["time"] and b["time"] else 0
+    if dt > cfg["dup_seconds"]:
+        return False
+    ham = bin(a["hash"] ^ b["hash"]).count("1")
+    diff = float(np.abs(np.array(a["thumb"]) - np.array(b["thumb"])).mean())
+    if dt <= cfg["burst_seconds"]:   # chụp liên tiếp vài giây: cùng khoảnh khắc dù người hơi di chuyển
+        return ham <= cfg["burst_hamming"] or diff <= cfg["burst_color"]
+    return ham <= cfg["dup_hamming"] or diff <= cfg["dup_color"]
 
 
 def select(rows, cfg):
-    """Chấm điểm, gom ảnh trùng, giữ tối thiểu min_keep_ratio."""
+    """Chấm điểm, gom ảnh trùng, giữ trong khoảng [min_keep_ratio, max_keep_ratio]."""
     _score(rows, cfg)
     ok = sorted((r for r in rows if "err" not in r), key=lambda r: (r["time"] or 0, r["file"]))
-    # Gom ảnh chụp liên tiếp cùng khung hình
-    groups, cur = [], []
-    for r in ok:
-        if cur:
-            p = cur[-1]
-            near = r["time"] is None or p["time"] is None or abs(r["time"] - p["time"]) <= cfg["dup_seconds"]
-            if near and bin(r["hash"] ^ p["hash"]).count("1") <= cfg["dup_hamming"]:
-                cur.append(r)
-                continue
-            groups.append(cur)
-        cur = [r]
-    if cur:
-        groups.append(cur)
+    groups = []
+    for r in ok:   # so với ảnh đầu & ảnh cuối của nhóm hiện tại
+        if groups and (_same(r, groups[-1][-1], cfg) or _same(r, groups[-1][0], cfg)):
+            groups[-1].append(r)
+        else:
+            groups.append([r])
     for gr in groups:
         best = max(gr, key=lambda r: r["score"])
         for r in gr:
@@ -148,12 +149,26 @@ def select(rows, cfg):
             r["status"], r["reason"] = "LOẠI", ", ".join(r["bad"])
         elif r["dup_of"]:
             r["status"], r["reason"] = "LOẠI", "trùng khung, giữ " + r["dup_of"]
+        elif r["soft"]:
+            r["status"], r["reason"] = "LOẠI", ", ".join(r["soft"])
         else:
             r["status"], r["reason"] = "GIỮ", ", ".join("cần chỉnh " + f for f in r["fix"])
 
-    need = math.ceil(cfg["min_keep_ratio"] * len(rows)) - sum(r["status"] == "GIỮ" for r in rows)
-    if need > 0:  # cứu thêm ảnh điểm cao nhất để đủ tỉ lệ tối thiểu
-        for r in sorted((r for r in ok if r["status"] == "LOẠI"), key=lambda r: -r["score"])[:need]:
+    n = len(rows)
+    # Ảnh toàn cảnh (không có mặt rõ) nét nhất: giữ vài tấm cho 5W1H (ở đâu, sự kiện gì)
+    scenes = sorted((r for r in ok if r["status"] == "LOẠI" and r["soft"] and not r["bad"] and not r["dup_of"]),
+                    key=lambda r: -r["sharp_rel"])
+    for r in scenes[:max(1, round(cfg["scene_ratio"] * n))]:
+        r["status"], r["reason"] = "GIỮ", "ảnh toàn cảnh/bối cảnh"
+
+    kept = sorted((r for r in ok if r["status"] == "GIỮ"), key=lambda r: -r["score"])
+    cap = math.ceil(cfg["max_keep_ratio"] * n)
+    for r in kept[cap:]:
+        r["status"], r["reason"] = "LOẠI", "điểm thấp hơn (vượt giới hạn giữ)"
+    need = math.ceil(cfg["min_keep_ratio"] * n) - min(len(kept), cap)
+    if need > 0:   # cứu thêm ảnh điểm cao nhất (ưu tiên ảnh không lỗi nặng)
+        pool = sorted((r for r in ok if r["status"] == "LOẠI"), key=lambda r: (bool(r["bad"]), -r["score"]))
+        for r in pool[:need]:
             r["status"], r["reason"] = "GIỮ (cứu)", r["reason"] + " -> bổ sung đủ tỉ lệ"
     return rows
 
@@ -189,7 +204,7 @@ def run(inp, out_root, event, date_str, progress=None, cfg=None, log=print):
     rep_dir = os.path.join(ROOT, "reports")
     os.makedirs(rep_dir, exist_ok=True)
     rep = os.path.join(rep_dir, folder + ".csv")
-    cols = ["file", "status", "reason", "score", "sharp", "nfaces", "eyes_closed", "head_cut", "L", "hi", "cast", "ratio", "angle_fix", "out_kb", "acr"]
+    cols = ["file", "status", "reason", "score", "sharp_rel", "nclear", "nfaces", "blink_main", "closed_ratio", "smile", "head_cut", "L", "hi", "cast", "ratio", "angle_fix", "out_kb", "acr"]
     with open(rep, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, cols, extrasaction="ignore")
         w.writeheader()

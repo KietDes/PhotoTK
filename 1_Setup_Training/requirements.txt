@@ -2,3 +2,11 @@ opencv-python-headless>=4.9,<5
 numpy>=1.26
 pillow>=10
 comtypes>=1.4
+matplotlib
+absl-py
+flatbuffers
+protobuf<5
+attrs
+google-api-python-client
+google-auth-oauthlib
+# cài riêng --no-deps (tránh kéo opencv-contrib/jax): mediapipe

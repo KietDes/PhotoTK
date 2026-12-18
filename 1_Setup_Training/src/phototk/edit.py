@@ -3,7 +3,9 @@ import os
 from PIL import Image, ImageOps
 
 from . import ROOT
+import numpy as np
 from .tune import load_style, params, crop_box
+from .retouch import retouch
 
 
 def save_jpg(img, dst, quality, long_edge=None):
@@ -40,7 +42,11 @@ def edit_all(kept, dest, cfg, progress, log):
                 tif = os.path.join(tmp, "work.tif")
                 ps.edit(os.path.abspath(r["path"]), tif, r["angle"], box, acr, cfg["long_edge"])
                 with Image.open(tif) as im:
-                    save_jpg(im, out, cfg["jpeg_quality"])
+                    icc = im.info.get("icc_profile")
+                    rgb = retouch(np.asarray(im.convert("RGB")), cfg["skin_smooth"], cfg["skin_tone"])
+                    im2 = Image.fromarray(rgb)
+                    im2.info["icc_profile"] = icc
+                    save_jpg(im2, out, cfg["jpeg_quality"])
             else:
                 with Image.open(r["path"]) as im:
                     im = ImageOps.exif_transpose(im)

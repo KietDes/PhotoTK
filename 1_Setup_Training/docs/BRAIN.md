@@ -65,3 +65,12 @@ Bắt đầu phiên: đọc file này → đọc `feedback/feedback.json` (nếu
 - Tham khảo Magimir (haicaoyun.vn): mạnh về retouch da/makeup/xóa vật thể (không phù hợp tiêu chí "chân thực"), color matching từ ảnh mẫu + đồng bộ màu cả album (đã áp dụng qua style.json).
 - Build v0.2.0: tune.py, ps.py, edit.py, tools/build_app.py, SETUP.bat. Lỗi gặp: OpenCV 5 bỏ CascadeClassifier → khóa <5.
 - Tiếp theo: v0.3 Drive + Gmail (cần credentials.json); cân nhắc mask mặt sáng hơn nhẹ; tăng tốc PS.
+
+### 18-12-2026 (phiên 2) — v0.3.0 + v0.4.0
+- Feedback chủ dự án trên 86 ảnh v0.2: ảnh chảy (đen bị nâng lên 21), ám vàng (Temp +15..40), lọc rác (giữ 77%), crop 16:9 cắt đầu, muốn da mịn trắng hồng (tham khảo video retouch "#gaussian" = tách tần số), giao diện theo TKUP (logo cắt từ bảng nhận diện → src/phototk/assets/logo_dark.png).
+- Phát hiện: da trong data_learn_2 vốn hồng tím (RGB ~193/139/154, a*≈23, b*≈1) → không được kéo da về b* cao (gây vàng).
+- Thêm faces.py (YuNet + MediaPipe, models/ trong 1_Setup_Training), retouch.py, gdrive.py; viết lại tune.params theo histogram và filter chấm điểm.
+- MediaPipe 1.4 cài `--no-deps` (+ matplotlib, absl-py, flatbuffers, protobuf<5, attrs) — không kéo opencv-contrib/jax.
+- Lỗi build: rmtree + cài lại site-packages trong thư mục Google Drive làm mất file (PIL chỉ còn 1 file) → cài qua thư mục tạm rồi chép đè + bước kiểm tra import.
+- Vấn đề mở: v0.3 chưa thử thật (cần credentials.json); "nhặt rác/xóa vật thể" trong ảnh chưa làm (cần mô hình phân đoạn, và không được làm sai lệch sự kiện); Photoshop Action .atn vẫn thay bằng JSX tạo động.
+- Tiếp theo: chủ dự án tạo credentials.json → thử gửi link; chạy bộ ảnh thật, nhận feedback về độ mịn da / màu.

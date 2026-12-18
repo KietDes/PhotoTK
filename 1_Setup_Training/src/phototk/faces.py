@@ -1,0 +1,78 @@
+"""Nhận diện khuôn mặt (OpenCV YuNet) + biểu cảm (MediaPipe Face Landmarker). Offline, miễn phí."""
+import os
+import numpy as np, cv2
+
+from . import ROOT
+
+MODELS = os.path.join(ROOT, "models")
+_m = {}
+
+
+def _yunet():
+    if "yn" not in _m:
+        _m["yn"] = cv2.FaceDetectorYN.create(os.path.join(MODELS, "face_detection_yunet_2023mar.onnx"),
+                                             "", (320, 320), 0.75, 0.3, 5000)
+    return _m["yn"]
+
+
+def _landmarker():
+    if "lm" not in _m:
+        try:
+            import mediapipe as mp
+            from mediapipe.tasks.python import vision, BaseOptions
+            opt = vision.FaceLandmarkerOptions(
+                base_options=BaseOptions(model_asset_path=os.path.join(MODELS, "face_landmarker.task")),
+                output_face_blendshapes=True, num_faces=1)
+            det = vision.FaceLandmarker.create_from_options(opt)
+            import atexit
+            atexit.register(det.close)   # đóng gọn khi thoát (tránh lỗi rác khi tắt)
+            _m["lm"] = (mp, det)
+        except Exception:
+            _m["lm"] = None   # không có MediaPipe -> bỏ qua phần biểu cảm
+    return _m["lm"]
+
+
+def detect(rgb, min_rel=0.012):
+    """Trả về danh sách mặt [x, y, w, h, score] (pixel), lớn -> nhỏ. Bỏ mặt quá nhỏ (< min_rel * cạnh ngang)."""
+    h, w = rgb.shape[:2]
+    yn = _yunet()
+    yn.setInputSize((w, h))
+    _, res = yn.detect(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
+    if res is None:
+        return []
+    faces = [[float(r[0]), float(r[1]), float(r[2]), float(r[3]), float(r[14])] for r in res if r[2] >= min_rel * w]
+    return sorted(faces, key=lambda f: -f[2] * f[3])
+
+
+def expression(rgb, face):
+    """Điểm biểu cảm 0..1: blink (nhắm mắt), jaw (há miệng), smile (cười). None nếu không đo được."""
+    lm = _landmarker()
+    if not lm:
+        return None
+    mp, det = lm
+    x, y, fw, fh = face[:4]
+    m = 0.45 * fw
+    H, W = rgb.shape[:2]
+    x0, y0, x1, y1 = int(max(0, x - m)), int(max(0, y - m)), int(min(W, x + fw + m)), int(min(H, y + fh + m))
+    crop = np.ascontiguousarray(rgb[y0:y1, x0:x1])
+    if crop.shape[0] < 32 or crop.shape[1] < 32:
+        return None
+    if max(crop.shape[:2]) < 192:   # phóng to mặt nhỏ để MediaPipe đọc tốt hơn
+        s = 192 / max(crop.shape[:2])
+        crop = cv2.resize(crop, None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC)
+    r = det.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=crop))
+    if not r.face_blendshapes:
+        return None
+    b = {c.category_name: c.score for c in r.face_blendshapes[0]}
+    return {"blink": (b["eyeBlinkLeft"] + b["eyeBlinkRight"]) / 2,
+            "jaw": b["jawOpen"],
+            "smile": (b["mouthSmileLeft"] + b["mouthSmileRight"]) / 2}
+
+
+def skin_mask(rgb, box):
+    """Mặt nạ da (0/255) trong vùng box [x0,y0,x1,y1] theo dải màu YCrCb."""
+    x0, y0, x1, y1 = box
+    ycc = cv2.cvtColor(rgb[y0:y1, x0:x1], cv2.COLOR_RGB2YCrCb)
+    m = cv2.inRange(ycc, (40, 133, 77), (255, 175, 130))
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    return cv2.morphologyEx(cv2.morphologyEx(m, cv2.MORPH_OPEN, k), cv2.MORPH_CLOSE, k)

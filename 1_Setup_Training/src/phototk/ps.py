@@ -38,8 +38,8 @@ try {
   d.putInteger(charIDToTypeID("Cr12"), A.Cr12);
   d.putInteger(charIDToTypeID("Hi12"), A.Hi12);
   d.putInteger(charIDToTypeID("Sh12"), A.Sh12);
-  d.putInteger(charIDToTypeID("Wh12"), 0);
-  d.putInteger(charIDToTypeID("Bk12"), 0);
+  d.putInteger(charIDToTypeID("Wh12"), A.Wh12 || 0);
+  d.putInteger(charIDToTypeID("Bk12"), A.Bk12 || 0);
   d.putInteger(charIDToTypeID("Cl12"), A.Cl12);
   d.putInteger(charIDToTypeID("Vibr"), A.Vibr);
   d.putInteger(charIDToTypeID("Strt"), 0);
