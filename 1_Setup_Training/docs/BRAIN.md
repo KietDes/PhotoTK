@@ -81,3 +81,9 @@ Bắt đầu phiên: đọc file này → đọc `feedback/feedback.json` (nếu
 - Cập nhật từ xa = GitHub Releases của repo công khai KietDes/PhotoTK; chỉ chủ repo phát hành được.
 - Sự cố: build dọn 2_PhotoTK_App khi app v0.4 đang chạy -> xóa một phần runtime/DLLs và settings.json/reports (vào thùng rác Drive). Đã sửa: bỏ qua file khóa, không dừng build.
 - Việc còn chờ chủ dự án: (1) tạo GitHub Release v1.0.0 đính kèm 2 file zip; (2) Google OAuth credentials.json để bật link Drive + mail (gợi ý loại "Internal" nếu share4happy.com là Google Workspace -> không hết hạn 7 ngày).
+
+### 18-12-2026 (phiên 3, tiếp) — phát hành v1.0.0
+- Đã cài GitHub CLI 2.108 (winget, `C:\Program Files\GitHub CLI\gh.exe`). Chờ chủ dự án đăng nhập: `gh auth login --web` (nhập mã 8 ký tự).
+- Sau khi đăng nhập: `gh release create v1.0.0 2_PhotoTK_App/PhotoTK_Setup_v1.0.0.zip 2_PhotoTK_App/PhotoTK_update_v1.0.0.zip --repo KietDes/PhotoTK` (tag v1.0.0 đã push).
+- Google Cloud Console chặn vì tài khoản chưa bật xác minh 2 bước (bắt buộc từ 20-10-2026). Chủ dự án bật 2SV xong mới tạo được: project -> bật Drive API + Gmail API -> OAuth consent (Internal nếu Workspace) -> OAuth client "Desktop app" -> tải JSON thành `%USERPROFILE%\PhotoTK\google\credentials.json` (và `1_Setup_Training/google/` khi chạy dev; không đưa lên git).
+- Quy ước mới: mỗi phiên/mỗi bản cập nhật đều ghi nhật ký vào BRAIN.md + CHANGELOG.md rồi commit/push.
