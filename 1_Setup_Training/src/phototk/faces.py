@@ -43,9 +43,17 @@ def detect(rgb, min_rel=0.012):
     yn = _yunet()
     yn.setInputSize((w, h))
     _, res = yn.detect(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
+    s = 1.0
+    if res is None and max(w, h) > 800:
+        # mặt rất to (ảnh cận chân dung) YuNet hay bỏ sót ở độ phân giải gốc -> dò lại trên ảnh thu nhỏ
+        s = 640 / max(w, h)
+        small = cv2.resize(rgb, (round(w * s), round(h * s)), interpolation=cv2.INTER_AREA)
+        yn.setInputSize((small.shape[1], small.shape[0]))
+        _, res = yn.detect(cv2.cvtColor(small, cv2.COLOR_RGB2BGR))
     if res is None:
         return []
-    faces = [[float(r[0]), float(r[1]), float(r[2]), float(r[3]), float(r[14])] for r in res if r[2] >= min_rel * w]
+    faces = [[float(r[0]) / s, float(r[1]) / s, float(r[2]) / s, float(r[3]) / s, float(r[14])]
+             for r in res if r[2] / s >= min_rel * w]
     return sorted(faces, key=lambda f: -f[2] * f[3])
 
 

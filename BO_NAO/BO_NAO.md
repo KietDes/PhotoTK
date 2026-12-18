@@ -3,7 +3,7 @@
 > File này là trí nhớ chính của dự án. Mở phiên mới (máy nào cũng được): AI đọc file này **trước tiên**.
 > Có quy tắc mới / chủ dự án duyệt điều gì / đổi công cụ / tiến độ thay đổi → ghi **ngay** vào đây.
 > Cuối phiên hoặc khi chủ dự án nói "Cập nhật bộ não": sửa file này rồi chạy `python BO_NAO/sao_luu_bo_nao.py`.
-> Cập nhật lần cuối: 18-12-2026 (v1.1.0 mã xong, chờ chủ dự án duyệt ảnh + dọn thư mục; chờ GitHub Release + Google OAuth).
+> Cập nhật lần cuối: 18-12-2026 (v1.1.1 retouch mới; chờ chủ dự án duyệt + cài; chờ GitHub Release + Google OAuth).
 
 ---
 
@@ -63,6 +63,7 @@ Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls
 - Đo "vật che khung" phải ở độ phân giải giải mã JPEG (~3000px), ở 1600px không phân biệt được.
 - Xoay thẳng theo cạnh đứng vùng giữa ảnh (LSD); cạnh ngang bị méo phối cảnh.
 - **Bài học retouch**: KHÔNG dùng khung chữ nhật/ngưỡng gắt cho mặt nạ da — ảnh nhóm bị vệt sọc giữa mặt, da loang. Dùng vùng bầu dục mềm (tính lưới 1/8 rồi phóng mượt) × mặt nạ màu làm mờ rộng, trộn lượng chỉnh giữa nhiều người. Luôn soi cận mặt ảnh NHÓM khi thử.
+- **Retouch v1.1.1 (chủ dự án: "thật, sạch, đẹp, đừng mịn quá, đừng để mụn")**: tách 3 dải tần (mịn: σ≈fw/130, trung: σ≈fw/25 KHÔNG dùng mặt nạ cho lớp nền, giảm dải trung 1−0.6×smooth); mụn = (nền trung vị − L) + 0.9×(a − nền a) > 4.5, diện tích (fw/130)²..(fw/14)², bỏ vệt dài; bóng dầu giảm ≤50% dùng mặt nạ VÙNG mặt (đốm cháy trắng không mang màu da). Ảnh trắng đen: mặt nạ theo độ sáng, bỏ bước tông. YuNet sót mặt rất to -> dò lại ở 640px.
 - Da trong data_learn_2 vốn hồng tím (a*≈23, b*≈1) → kéo b* da cao sẽ gây ám vàng.
 - Dò nhắm mắt: Haar sai nhiều → dùng MediaPipe Face Landmarker (blendshape eyeBlink); mặt bằng YuNet.
 - Retouch an toàn: mask theo 478 điểm mốc (trừ mắt, mày, môi, viền) ∩ màu da YCrCb (loại tóc mái); mặt < 60px bỏ qua.
@@ -107,6 +108,7 @@ Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hìn
 | Đổi tên `2_PhotoTK_App` -> `TKUP_Photo_Share` | ✅ |
 | Build bộ cài v1.1.0 (TKUP_Photo_Share) + cài đè vào %USERPROFILE%\PhotoTK | ✅ 18-12 |
 | GitHub Release v1.1.0 | ⏳ sau khi duyệt ảnh + đăng nhập gh |
+| v1.1.1 retouch sạch mà thật (giữ vân da, xóa mụn đỏ, bớt bóng dầu, ảnh trắng đen) | ✅ mã + build / ⏳ chủ dự án duyệt, cài (tắt app trước) |
 | Ý tưởng sau: phân loại cảnh 5W1H (CLIP offline), dò logo (ORB), tăng tốc Photoshop | 💡 |
 
 ## 7. Nhật ký thay đổi
@@ -121,6 +123,8 @@ Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hìn
 - **18-12-2026 (phiên 4, tiếp)** — Chủ dự án mở app vẫn thấy v1.0.0 (do chưa build lại). Build v1.1.0 vào TKUP_Photo_Share (tự xóa runtime/ + zip cũ), cài đè vào %USERPROFILE%\PhotoTK (giữ settings/feedback), kiểm tra app báo v1.1.0. Chủ dự án chốt: chỉ giữ bản mới nhất. Bài học: **sửa mã xong phải chạy build + cài lại** thì app trên máy mới đổi.
 
 - **18-12-2026 (phiên 4, tiếp 2)** — Chủ dự án báo ảnh nhóm bị vệt sọc giữa mặt + da loang ("chỉnh như này chết rồi"), yêu cầu sửa không tăng version, và thêm kiểu chỉnh theo dạng ảnh. Sửa mặt nạ da (mềm, không mép), thêm 6 kiểu chỉnh (tìm hiểu hướng dẫn Fstoppers/SLR Lounge/Adobe/DPS: flash -> ghìm highlight + ấm da; đêm -> giữ mood + khử nhiễu; film -> nâng đen + split tone + hạt). Thử 6 ảnh × 6 kiểu, soi cận mặt ảnh nhóm: hết vệt. Build lại v1.1.0 + cài lại.
+
+- **18-12-2026 (phiên 5)** — Chủ dự án gửi 7 ảnh chân dung studio: retouch cần thật, sạch, không mịn quá, không để mụn. Soi cận: bản cũ làm da bệt/nhựa, sót mụn đỏ, không nhận mặt ảnh cận, bỏ qua ảnh trắng đen. Viết lại `_clean_skin` (3 dải tần + mụn tối/đỏ + dịu đỏ + bớt bóng dầu), sửa dò mặt to, hỗ trợ ảnh trắng đen. Thử 7 ảnh + ảnh nhóm IMG_9414 (8 mặt): không vệt/loang. **v1.1.1**, build (app đang chạy nên chưa cài đè).
 
 ## 8. Câu lệnh mẫu cho chủ dự án
 - Mở phiên mới: **"Đọc BO_NAO/BO_NAO.md rồi kiểm tra thư mục, tóm tắt cho tôi đang làm tới đâu."**

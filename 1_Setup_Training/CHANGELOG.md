@@ -1,5 +1,13 @@
 # CHANGELOG — PhotoTK
 
+## v1.1.1 — 18-12-2026 (retouch: sạch mà thật, không bệt)
+Feedback chủ dự án (7 ảnh chân dung studio): da cần thật, sạch, đẹp — không mịn quá, cũng không để mụn.
+- Viết lại làm mịn: tách 3 dải tần — vân da/lỗ chân lông giữ 100%, chỉ giảm dải trung (loang, sần, thâm) theo mức của kiểu chỉnh, khối sáng tối giữ nguyên -> hết da nhựa/bệt.
+- Xóa mụn mới: tìm đốm nhỏ TỐI hơn hoặc ĐỎ hơn da xung quanh (trước chỉ tìm đốm tối, sót mụn đỏ); bỏ qua nếp nhăn/viền dài; vá bằng màu da quanh + giữ vân da.
+- Dịu vùng đỏ quanh mụn, giảm một phần bóng dầu (gồm cả đốm bóng cháy trắng ở mũi/trán, không tạo viền).
+- Ảnh trắng đen: vẫn retouch (mặt nạ theo độ sáng), không bị nhuộm màu da.
+- Dò mặt: mặt rất to (ảnh cận chân dung) YuNet bỏ sót -> dò lại trên ảnh thu nhỏ.
+
 ## v1.1.0 — 18-12-2026 (chậm mà chắc: sửa méo/cháy/trắng/ám màu/người đi ngang/bố cục + 2 chế độ)
 Feedback chủ dự án (14 ảnh lễ ký kết LHU & Tuổi Trẻ, data_learn_1): tấm méo, tấm cháy, tấm trắng, tấm người đi ngang, tấm không bố cục, tấm vàng, tấm xanh; lọc chưa chuẩn, chỉnh chưa đều. Gửi kèm 4 ảnh mẫu tone trắng hồng.
 - Nguyên nhân chính đã sửa: độ sáng mặt lấy trung vị 6 mặt lớn nhất (gồm khán giả tối phía sau) -> đẩy phơi sáng +1.2 EV -> cháy/trắng bệch. Nay chỉ đo MẶT CHỦ THỂ (mặt lớn nhất + mặt cỡ >= 60%).
