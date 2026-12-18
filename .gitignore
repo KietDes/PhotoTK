@@ -9,3 +9,5 @@ dist/
 build/
 credentials.json
 token.json
+tmp/
+2_PhotoTK_App/

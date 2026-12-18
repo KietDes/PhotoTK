@@ -1,0 +1,58 @@
+"""Bước 2 — Chỉnh ảnh (Photoshop) + crop tỉ lệ + xuất JPG nhẹ mà nét."""
+import os
+from PIL import Image, ImageOps
+
+from . import ROOT
+from .tune import load_style, params, crop_box
+
+
+def save_jpg(img, dst, quality, long_edge=None):
+    """Lưu JPEG progressive, tối ưu dung lượng, giữ hồ sơ màu sRGB."""
+    icc = img.info.get("icc_profile")
+    img = img.convert("RGB")
+    if long_edge and max(img.size) > long_edge:
+        img.thumbnail((long_edge, long_edge), Image.LANCZOS)
+    img.save(dst, "JPEG", quality=quality, optimize=True, progressive=True, subsampling="4:2:0", icc_profile=icc)
+
+
+def edit_all(kept, dest, cfg, progress, log):
+    """Chỉnh và xuất các ảnh được giữ. Ghi kết quả vào từng dòng (ratio, acr, out)."""
+    style = load_style()
+    tmp = os.path.join(ROOT, "tmp")
+    os.makedirs(tmp, exist_ok=True)
+    ps = None
+    if cfg["use_photoshop"]:
+        try:
+            from .ps import Photoshop
+            ps = Photoshop()
+            log("Photoshop " + str(ps.connect()))
+        except Exception as e:
+            log(f"KHÔNG kết nối được Photoshop ({e}) -> chỉ crop/resize, không chỉnh màu.")
+            ps = None
+    for i, r in enumerate(kept, 1):
+        name = os.path.splitext(r["file"])[0] + ".jpg"
+        out = os.path.join(dest, name)
+        ratio, box = crop_box(r["W"], r["H"], r["faces"])
+        acr = params(r["st"], style, r.get("iso"), cfg["edit_strength"])
+        r.update(ratio=ratio, angle_fix=r["angle"], acr=acr)
+        try:
+            if ps:
+                tif = os.path.join(tmp, "work.tif")
+                ps.edit(os.path.abspath(r["path"]), tif, r["angle"], box, acr, cfg["long_edge"])
+                with Image.open(tif) as im:
+                    save_jpg(im, out, cfg["jpeg_quality"])
+            else:
+                with Image.open(r["path"]) as im:
+                    im = ImageOps.exif_transpose(im)
+                    w, h = im.size
+                    im = im.crop((int(box[0] * w), int(box[1] * h), int(box[2] * w), int(box[3] * h)))
+                    save_jpg(im, out, cfg["jpeg_quality"], cfg["long_edge"])
+            r["out_kb"] = round(os.path.getsize(out) / 1024)
+        except Exception as e:
+            r["reason"] = (r.get("reason", "") + f" | LỖI CHỈNH: {e}").strip(" |")
+            log(f"Lỗi {r['file']}: {e}")
+        progress(i, len(kept), f"Chỉnh {r['file']}")
+    try:
+        os.remove(os.path.join(tmp, "work.tif"))
+    except OSError:
+        pass

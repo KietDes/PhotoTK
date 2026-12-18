@@ -93,10 +93,11 @@ class App(tk.Tk):
     def _work(self, v):
         try:
             prog = lambda i, n, m: self.q.put(("prog", i, n, m))
-            dest, rep, s = run(v["inp"], v["out"], v["event"], v["date"], prog)
+            dest, rep, s = run(v["inp"], v["out"], v["event"], v["date"], prog,
+                               log=lambda m: self.q.put(("log", m)))
             self.q.put(("done", f"Xong: giữ {s['kept']}/{s['total']} ảnh (cứu thêm {s['rescued']}).\n"
                                 f"Thư mục: {dest}\nBáo cáo: {rep}\n"
-                                "(v0.1: chưa chỉnh Photoshop / chưa gửi mail)"))
+                                "(v0.2: đã lọc + chỉnh Photoshop + crop + xuất JPG; chưa gửi mail)"))
         except Exception as e:
             traceback.print_exc()
             self.q.put(("err", str(e)))
@@ -105,7 +106,9 @@ class App(tk.Tk):
         try:
             while True:
                 m = self.q.get_nowait()
-                if m[0] == "prog":
+                if m[0] == "log":
+                    self._write(m[1])
+                elif m[0] == "prog":
                     _, i, n, msg = m
                     self.pb.configure(maximum=n, value=i)
                     self.status.configure(text=f"{msg} ({i}/{n})")

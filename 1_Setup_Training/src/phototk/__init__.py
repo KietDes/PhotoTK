@@ -1,11 +1,10 @@
 import os, sys, json
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 APP_NAME = f"PhotoTK v{VERSION}"
 
-# Thư mục gốc của app (khi đóng gói .exe thì là thư mục chứa exe)
-ROOT = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else \
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Thư mục gốc: dev = 1_Setup_Training (src/phototk), bản đóng gói = 2_PhotoTK_App (app/phototk)
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 DEFAULTS = {
     "work_size": 1600,        # cạnh dài ảnh dùng để phân tích (px)
@@ -17,7 +16,11 @@ DEFAULTS = {
     "too_dark": 22, "too_bright": 240,   # ngoài khoảng này: không cứu được
     "dark": 70, "bright": 200,           # ngoài khoảng này: cần chỉnh sáng
     "clip_hi": 0.04,          # tỉ lệ điểm cháy sáng cần chỉnh
-    "cast": 14.0              # độ ám màu (Lab) cần chỉnh
+    "cast": 14.0,             # độ ám màu (Lab) cần chỉnh
+    "use_photoshop": True,
+    "long_edge": 2560,        # cạnh dài ảnh xuất (px)
+    "jpeg_quality": 84,       # chất lượng JPEG xuất (nhẹ mà nét)
+    "edit_strength": 0.85     # mức kéo ảnh về gu mẫu (0..1)
 }
 
 

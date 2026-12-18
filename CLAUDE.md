@@ -1,15 +1,24 @@
 # PhotoTK — hướng dẫn cho Claude
 
-Đọc `docs/BRAIN.md` (quyết định, vấn đề mở, nhật ký) và `PROMPT.md` (yêu cầu đầy đủ) trước khi làm.
+Đọc `1_Setup_Training/docs/BRAIN.md` (quyết định, vấn đề mở, kế hoạch, nhật ký) và `1_Setup_Training/PROMPT.md` (yêu cầu đầy đủ) trước khi làm.
 
 ## Cấu trúc
-- `phototk/__init__.py` — VERSION, ROOT, cấu hình mặc định (ghi đè bằng `config.json`).
-- `phototk/filter.py` — Bước 1 lọc ảnh (OpenCV, đa tiến trình). CLI: `python -m phototk.filter IN OUT "Tên" [dd-mm-yyyy]`.
-- `phototk/app.py` — giao diện tkinter + tab Feedback. Chạy: `python -m phototk` hoặc `run.bat`.
+- `1_Setup_Training/` — mã nguồn, dữ liệu học, công cụ build (nằm trong git, trừ Data_Training).
+  - `src/phototk/__init__.py` — VERSION, ROOT, cấu hình mặc định (ghi đè bằng `config.json` ở ROOT).
+  - `src/phototk/filter.py` — Bước 1 lọc ảnh + `run()` toàn quy trình. CLI: `PYTHONPATH=src python -m phototk.filter IN OUT "Tên" [dd-mm-yyyy]`.
+  - `src/phototk/tune.py` — đo màu, học gu (`style.json`), tính thông số Camera Raw (hệ số K đã hiệu chỉnh trên PS 2022), góc nghiêng, khung crop.
+  - `src/phototk/ps.py` — Photoshop qua COM (comtypes, dynamic) + JSX Camera Raw Filter.
+  - `src/phototk/edit.py` — Bước 2: chỉnh từng ảnh → TIFF tạm → JPEG nhẹ.
+  - `src/phototk/app.py` — giao diện tkinter + tab Feedback.
+  - `tools/build_app.py` + `SETUP.bat` — học gu màu + đóng gói `2_PhotoTK_App` (`--full` làm lại runtime).
+- `2_PhotoTK_App/` — bản portable (KHÔNG nằm trong git): `PhotoTK.bat`, `runtime/` (Python 3.12 đã ký số + thư viện), `app/phototk`, `config.json`, `style.json`, `feedback/`, `reports/`.
 
 ## Quy ước
+- Smart App Control đang BẬT trên máy chủ dự án: không tạo/gọi .exe chưa ký (pip.exe, PyInstaller, venv launcher). Dùng `python -m pip`, chạy bằng pythonw.exe gốc của Python.
+- OpenCV phải < 5 (bản 5 bỏ CascadeClassifier).
 - Không sửa/xóa ảnh gốc. Ảnh lỗi không được làm dừng cả lô.
-- Test trên `Data_Training/data_learn_2` (86 ảnh, nhanh) trước khi phát hành.
-- Khi chủ dự án nói "cải tiến": đọc `feedback/feedback.json` → sửa → đánh dấu `done` → tăng VERSION → cập nhật CHANGELOG.md + BRAIN.md → commit, tag `vX.Y.Z`, push.
-- Cuối mỗi phiên: thêm nhật ký vào `docs/BRAIN.md`.
+- Test trên `1_Setup_Training/Data_Training/data_learn_2` (nhanh: lấy ~14 ảnh) trước khi phát hành; xem contact sheet trước/sau.
+- Feedback người dùng ghi trong `2_PhotoTK_App/feedback/feedback.json`.
+- Khi chủ dự án nói "cải tiến": đọc feedback → sửa → đánh dấu `done` → tăng VERSION → cập nhật CHANGELOG.md + BRAIN.md → chạy build_app.py → commit, tag `vX.Y.Z`, push.
+- Cuối mỗi phiên: thêm nhật ký vào BRAIN.md.
 - Tối ưu token: đọc file theo đoạn cần thiết, xem ảnh bằng contact sheet thu nhỏ.

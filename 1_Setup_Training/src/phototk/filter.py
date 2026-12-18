@@ -1,11 +1,12 @@
 """Bước 1 — Lọc ảnh offline bằng OpenCV (không tốn phí)."""
-import os, re, csv, math, shutil
+import os, re, csv, math
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime
 import numpy as np, cv2
 from PIL import Image, ImageOps
 
 from . import ROOT, load_config
+from .tune import stats, tilt
 
 EXTS = (".jpg", ".jpeg")
 _det = {}
@@ -36,7 +37,9 @@ def analyze(path, work=1600):
     r = {"file": os.path.basename(path), "path": path}
     try:
         im = Image.open(path)
-        r["time"] = _shot_time(im.getexif())
+        ex = im.getexif()
+        r["time"] = _shot_time(ex)
+        r["iso"] = ex.get_ifd(0x8769).get(34855)
         im.draft("RGB", (work, work))
         im = ImageOps.exif_transpose(im).convert("RGB")
         im.thumbnail((work, work))
@@ -74,6 +77,12 @@ def analyze(path, work=1600):
         small = cv2.resize(rgb, (W // 4, H // 4), interpolation=cv2.INTER_AREA)
         lab = cv2.cvtColor(small, cv2.COLOR_RGB2LAB).reshape(-1, 3).astype(np.float32)
         r["cast"] = round(float(math.hypot(lab[:, 1].mean() - 128, lab[:, 2].mean() - 128)), 1)
+
+        # Dữ liệu cho bước chỉnh: mặt (chuẩn hóa), thống kê màu, góc nghiêng
+        r["W"], r["H"] = W, H
+        r["faces"] = [[round(x / W, 4), round(y / H, 4), round(w / W, 4), round(h / H, 4)] for x, y, w, h in faces]
+        r["st"] = stats(rgb, r["faces"])
+        r["angle"] = tilt(g)
 
         # dHash để dò ảnh trùng khung hình
         d = cv2.resize(g, (9, 8), interpolation=cv2.INTER_AREA)
@@ -153,8 +162,8 @@ def safe_name(s):
     return re.sub(r'[<>:"/\\|?*]+', "-", s).strip(" .") or "Su kien"
 
 
-def run(inp, out_root, event, date_str, progress=None, cfg=None):
-    """Chạy toàn bộ Bước 1. date_str dạng dd-mm-yyyy. Trả về (thư mục xuất, file báo cáo, thống kê)."""
+def run(inp, out_root, event, date_str, progress=None, cfg=None, log=print):
+    """Chạy Bước 1 (lọc) + Bước 2 (chỉnh, xuất). date_str dạng dd-mm-yyyy. Trả về (thư mục xuất, file báo cáo, thống kê)."""
     cfg = cfg or load_config()
     progress = progress or (lambda i, n, msg: None)
     files = sorted(os.path.join(inp, f) for f in os.listdir(inp) if f.lower().endswith(EXTS))
@@ -174,14 +183,13 @@ def run(inp, out_root, event, date_str, progress=None, cfg=None):
     dest = os.path.join(out_root, folder)
     os.makedirs(dest, exist_ok=True)
     kept = [r for r in rows if r["status"].startswith("GIỮ")]
-    for i, r in enumerate(kept, 1):
-        shutil.copy2(r["path"], os.path.join(dest, r["file"]))
-        progress(i, len(kept), "Sao chép " + r["file"])
+    from .edit import edit_all
+    edit_all(kept, dest, cfg, progress, log)
 
     rep_dir = os.path.join(ROOT, "reports")
     os.makedirs(rep_dir, exist_ok=True)
     rep = os.path.join(rep_dir, folder + ".csv")
-    cols = ["file", "status", "reason", "score", "sharp", "nfaces", "eyes_closed", "head_cut", "L", "hi", "cast"]
+    cols = ["file", "status", "reason", "score", "sharp", "nfaces", "eyes_closed", "head_cut", "L", "hi", "cast", "ratio", "angle_fix", "out_kb", "acr"]
     with open(rep, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, cols, extrasaction="ignore")
         w.writeheader()
