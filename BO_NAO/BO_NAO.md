@@ -1,0 +1,111 @@
+# BỘ NÃO DỰ ÁN — PhotoTK
+
+> File này là trí nhớ chính của dự án. Mở phiên mới (máy nào cũng được): AI đọc file này **trước tiên**.
+> Có quy tắc mới / chủ dự án duyệt điều gì / đổi công cụ / tiến độ thay đổi → ghi **ngay** vào đây.
+> Cuối phiên hoặc khi chủ dự án nói "Cập nhật bộ não": sửa file này rồi chạy `python BO_NAO/sao_luu_bo_nao.py`.
+> Cập nhật lần cuối: 18-12-2026 (v1.0.0, chờ GitHub Release + Google OAuth).
+
+---
+
+## 1. Dự án là gì, mục tiêu
+**PhotoTK** = app Windows chạy offline (Python + tkinter), tự động xử lý ảnh sự kiện:
+1. **Lọc** ảnh đạt chuẩn (nét, không nhắm mắt, không cắt mặt, bỏ trùng/chụp liên tiếp, giữ 30–45%, đủ cảnh 5W1H).
+2. **Chỉnh** bằng Adobe Photoshop (Camera Raw Filter qua COM/JSX, thông số riêng từng ảnh theo histogram) → xoay thẳng → crop theo bố cục (16:9, 9:16, 3:4, 4:3) → retouch da (Gaussian tách tần số, trắng hồng vừa phải).
+3. **Xuất** JPG nhẹ mà nét vào thư mục chủ dự án chọn (trong Google Drive) tên `dd-mm-yyyy_Tên sự kiện` → lấy link Drive công khai → gửi mail (luôn gửi tới **kiet.nt@share4happy.com**).
+
+Chủ dự án (KietDes) phát hành bản mới lên GitHub; người dùng khác cài bằng bộ cài và bấm "Cập nhật" trong app.
+- Repo công khai: https://github.com/KietDes/PhotoTK (identity commit: `KietDes <KietDes@users.noreply.github.com>`).
+- Yêu cầu gốc đầy đủ: `1_Setup_Training/PROMPT.md`.
+
+## 2. Đọc gì, theo thứ tự
+1. **File này** (`BO_NAO/BO_NAO.md`).
+2. `CLAUDE.md` (gốc dự án) — cấu trúc mã + quy ước ngắn.
+3. `1_Setup_Training/CHANGELOG.md` — đã làm gì ở từng version.
+4. Feedback người dùng: `%USERPROFILE%\PhotoTK\feedback\feedback.json` (máy đã cài app).
+5. Khi cần chi tiết mã: đọc đúng module trong `1_Setup_Training/src/phototk/` (đọc theo đoạn, tiết kiệm token).
+6. Chỉ khi cần chi tiết cũ: `BO_NAO/LICH_SU_CHAT/` (lịch sử chat đã xuất ra Markdown). `1_Setup_Training/docs/BRAIN.md` là nhật ký kỹ thuật cũ (v0.1–v1.0), không cần đọc nếu file này đủ.
+
+Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls 2_PhotoTK_App`) rồi tóm tắt cho chủ dự án.
+
+## 3. Quy tắc bắt buộc (chủ dự án đã chốt)
+- **Không dùng AI/dịch vụ trả phí.** Mọi phân tích chạy offline, miễn phí.
+- Chỉnh ảnh bằng **Photoshop** (máy chủ dự án: Photoshop 2022 v23.5.1).
+- **Chỉ xuất JPG**, nhẹ mà nét (cạnh dài 2560, chất lượng 84, progressive, sRGB).
+- Tỉ lệ crop: 16:9, 9:16, 3:4, 4:3; crop theo bố cục (1/3, đối xứng, đường dẫn, toàn/trung/cận). **Không cắt đầu, không dư, không thiếu.**
+- Da: mịn vừa phải (không bệt, không biến dạng, giữ chi tiết quanh mặt), **trắng hồng nhưng không lố**, histogram tổng thể chuẩn. Chấp nhận chậm hơn để đẹp hơn.
+- Thư mục xuất do chủ dự án tự chọn (trong Google Drive); tool chỉ lấy link Drive, không upload.
+- **Mail: làm xong luôn gửi tới kiet.nt@share4happy.com** (config `mail_to`), có thể gửi thêm người khác.
+- **Không lưu dữ liệu thừa**: chỉ đọc từ nơi được chọn, ghi tới nơi được chọn; không backup/file tạm còn sót; báo cáo chỉ giữ 5 lần gần nhất.
+- **Không sửa/xóa ảnh gốc.** Ảnh lỗi không được làm dừng cả lô.
+- 2 thư mục cấp cao: `1_Setup_Training` (mã, dữ liệu học, build) và `2_PhotoTK_App` (bộ cài phát hành).
+- Đóng gói: bộ cài 1 file, máy khác tải về bấm là cài; cập nhật từ xa (chủ phát hành, người khác chỉ dùng).
+- Mỗi lần "cải tiến": đọc feedback → sửa → đánh dấu done → tăng VERSION → CHANGELOG + bộ não → build → commit, tag `vX.Y.Z`, push → GitHub Release.
+- **Ghi bộ não mỗi phiên/mỗi thay đổi** (file này) và chạy script sao lưu.
+- Giao diện theo nhận diện **TKUP** (logo `src/phototk/assets/logo_dark.png`; NAVY #003B8E, SKY #0A84FF, YEL #FFC928).
+- Bảo mật: không đưa `credentials.json`/`token.json`/lịch sử chat lên GitHub; Claude không nhập mật khẩu/mã xác minh thay chủ dự án.
+
+## 4. Kiến thức kỹ thuật đã tìm ra
+- **Smart App Control (SAC) BẬT** trên máy chủ dự án: chặn mọi .exe chưa ký (pip.exe, venv launcher, PyInstaller, installer tự làm). → Dùng `python -m pip`, runtime = bản sao python.exe/pythonw.exe gốc (đã ký); bộ cài = zip + `.bat`. Ký số cần chứng chỉ trả phí (~200–400 USD/năm) → không làm .exe.
+- Kiểm tra SAC chặn gì: Event Log CodeIntegrity (sự kiện 3033/3077).
+- **OpenCV phải < 5** (v5 bỏ CascadeClassifier). **MediaPipe cài `--no-deps`** (+ matplotlib, absl-py, flatbuffers, protobuf<5, attrs) để không kéo opencv-contrib/jax.
+- **Google Drive làm mất file** khi xóa rồi ghi lại nhanh (rmtree + cài lại site-packages) → build/cài qua thư mục tạm ngoài Drive (`%LOCALAPPDATA%\PhotoTK_build`), rồi chép.
+- Thư mục Claude tự tạo trong %APPDATA%/%LOCALAPPDATA% bị ảo hóa (chỉ app Claude thấy) → app người dùng cài vào `%USERPROFILE%\PhotoTK`.
+- **KHÔNG xóa/ghi đè thư mục app khi app đang chạy** (sự cố 18-12: build xóa một phần runtime v0.4 + settings.json, file vào thùng rác Drive).
+- Hệ số Camera Raw đo trên PS 23.5: +1EV ≈ +17 L*; Temp+1 ≈ +0.25 b*; Tint+1 ≈ +0.2 a*; Vibr+1 ≈ +0.065 chroma; Bk12 −1 ≈ −0.14 Lp5; Wh12 −1 ≈ −0.08 Lp95; Hi12 −1 ≈ −0.086 Lp95; Cr12 +1 ≈ −0.12 Lp5.
+- Đích màu (tune.TARGET): Lmed 54, Lface 66, Lp5 6, Lp95 90, b* −1; da đích retouch L* ~72, a* ~14, b* ~11 (giới hạn mỗi bước).
+- Da trong data_learn_2 vốn hồng tím (a*≈23, b*≈1) → kéo b* da cao sẽ gây ám vàng.
+- Dò nhắm mắt: Haar sai nhiều → dùng MediaPipe Face Landmarker (blendshape eyeBlink); mặt bằng YuNet.
+- Retouch an toàn: mask theo 478 điểm mốc (trừ mắt, mày, môi, viền) ∩ màu da YCrCb (loại tóc mái); mặt < 60px bỏ qua.
+- Google Cloud Console bắt buộc **xác minh 2 bước (2SV)** từ 20-10-2026 — tài khoản chưa bật sẽ bị chặn.
+- Gmail/Drive OAuth: nếu tài khoản Workspace → chọn loại "Internal" (token không hết hạn 7 ngày như chế độ Testing).
+- Exif ngày giờ máy ảnh có thể sai (data_learn_1 ghi 2019) → ngày sự kiện nhập tay, mặc định hôm nay.
+- Đường dẫn quan trọng:
+  - Python dev: `C:\Users\Admin\AppData\Local\Programs\Python\Python312`
+  - GitHub CLI: `C:\Program Files\GitHub CLI\gh.exe`
+  - Dữ liệu học (ngoài git): `1_Setup_Training/Data_Training/` (data_learn_1 342 ảnh, data_learn_2 86 ảnh, `6 Preset_hình mẫu tham khảo` 8 ảnh, brand manual LHU)
+  - App đã cài: `%USERPROFILE%\PhotoTK` (runtime/, app/phototk, models/, config.json, style.json, settings.json, feedback/, google/, reports/)
+
+## 5. Công cụ / script
+| Việc | Lệnh / file |
+|---|---|
+| Chạy dev | `cd 1_Setup_Training` → `python -m phototk` (PYTHONPATH=src) |
+| Lọc + chỉnh 1 thư mục (CLI) | `PYTHONPATH=src python -m phototk.filter IN OUT "Tên" [dd-mm-yyyy]` |
+| Build bộ cài + gói cập nhật | `1_Setup_Training/SETUP.bat` (= `python tools/build_app.py`, `--full` làm lại runtime) → `2_PhotoTK_App/PhotoTK_Setup_vX.zip` + `PhotoTK_update_vX.zip` |
+| Phát hành | `gh release create vX.Y.Z 2_PhotoTK_App/PhotoTK_Setup_vX.Y.Z.zip 2_PhotoTK_App/PhotoTK_update_vX.Y.Z.zip --repo KietDes/PhotoTK` |
+| Cài trên máy người dùng | giải nén Setup zip → `Cai dat PhotoTK.bat`; gỡ: `Go cai dat PhotoTK.bat` |
+| Sao lưu bộ não | `python BO_NAO/sao_luu_bo_nao.py` → xuất chat ra `BO_NAO/LICH_SU_CHAT/` + chép sang `C:\BO_NAO_BACKUP\4. PhotoTK\` |
+
+Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hình), `filter` (lọc + `run`), `tune` (màu, crop bố cục, góc nghiêng), `ps` (Photoshop COM/JSX), `faces` (YuNet + MediaPipe), `retouch` (da), `edit` (bước 2), `gdrive` (Drive + Gmail), `app` (giao diện), `updater` (cập nhật từ GitHub Releases), `install` (lối tắt + kiểm tra Photoshop/Drive).
+
+## 6. Bảng tiến độ
+| Việc | Trạng thái |
+|---|---|
+| v0.1 UI + lọc offline + báo cáo + feedback | ✅ 14-12-2026 |
+| v0.2 Photoshop + crop + JPG nhẹ + cấu trúc 2 thư mục + sửa SAC | ✅ 18-12-2026 |
+| v0.3 Drive link + Gmail (mã xong) | ✅ mã / ⏳ chưa thử thật (thiếu credentials.json) |
+| v0.4 lọc YuNet + MediaPipe, màu histogram, retouch, giao diện TKUP | ✅ 18-12-2026 |
+| v1.0 retouch theo điểm mốc, crop bố cục, mail mặc định, bộ cài + cập nhật từ xa | ✅ mã + tag v1.0.0 đã push |
+| Cài GitHub CLI | ✅ (winget) |
+| Chủ dự án đăng nhập GitHub CLI (`gh auth login --web`) | ⏳ chờ chủ dự án |
+| GitHub Release v1.0.0 đính kèm 2 zip | ⏳ sau khi đăng nhập gh |
+| Bật xác minh 2 bước tài khoản Google | ⏳ chờ chủ dự án |
+| Google Cloud project + Drive/Gmail API + OAuth client → `credentials.json` | ⏳ sau 2SV (Claude làm trong Browser) |
+| Thử gửi link Drive + mail thật | ⏳ |
+| Cài v1.0 thật trên máy chủ dự án (tắt app v0.4 cũ trước) | ⏳ |
+| Dọn `2_PhotoTK_App` còn sót runtime/app của v0.4 (chạy lại SETUP khi app cũ đã tắt) | ⏳ |
+| Ý tưởng sau: phân loại cảnh 5W1H (CLIP offline), dò logo (ORB), tăng tốc Photoshop | 💡 |
+
+## 7. Nhật ký thay đổi
+- **14-12-2026** — Chốt PROMPT.md, khảo sát dữ liệu (428 JPG Canon EOS RP). Build v0.1.0.
+- **18-12-2026 (phiên 1)** — Cấu trúc 1_Setup_Training / 2_PhotoTK_App; tìm ra nguyên nhân SAC chặn; v0.2.0 (Photoshop, crop, JPG). Tham khảo Magimir: lấy ý tưởng color matching / batch sync.
+- **18-12-2026 (phiên 2)** — Feedback: ảnh chảy, ám vàng, lọc rác, crop cắt đầu, muốn da mịn trắng hồng, giao diện TKUP → v0.3.0 (Drive/Gmail) + v0.4.0 (lọc YuNet/MediaPipe, histogram, retouch Gaussian, UI mới). 86 ảnh → 34.
+- **18-12-2026 (phiên 3)** — Feedback: retouch biến dạng mặt, da trắng hồng vừa phải, crop theo bố cục, mail mặc định kiet.nt@share4happy.com, bộ cài 1 file + cập nhật từ xa, không dữ liệu thừa → **v1.0.0** (86 ảnh → 33, 137 giây). Tag v1.0.0 đã push. Chốt: không làm .exe (SAC). Cài GitHub CLI. Google Cloud bị chặn do chưa bật 2SV.
+- **18-12-2026 (phiên 3, cuối)** — Lập thư mục **BO_NAO/** (file này + LICH_SU_CHAT + script sao lưu sang `C:\BO_NAO_BACKUP`). `docs/BRAIN.md` giữ làm nhật ký kỹ thuật cũ; từ nay ghi vào BO_NAO.md.
+
+## 8. Câu lệnh mẫu cho chủ dự án
+- Mở phiên mới: **"Đọc BO_NAO/BO_NAO.md rồi kiểm tra thư mục, tóm tắt cho tôi đang làm tới đâu."**
+- Cuối phiên: **"Cập nhật bộ não."**
+- Sửa theo góp ý: **"Cải tiến"** (Claude đọc feedback.json → sửa → tăng version → phát hành).
+- Phát hành: **"Ra bản mới và đẩy lên GitHub Release."**
+- Thử trên ảnh mẫu: **"Chạy thử 14 ảnh data_learn_2 và cho tôi xem contact sheet trước/sau."**
+- Đăng nhập GitHub CLI (bạn tự chạy trong PowerShell): `& 'C:\Program Files\GitHub CLI\gh.exe' auth login --web`

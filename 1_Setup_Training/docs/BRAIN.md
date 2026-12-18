@@ -1,4 +1,6 @@
-# BRAIN — bộ nhớ dự án PhotoTK
+# BRAIN — nhật ký kỹ thuật cũ (v0.1–v1.0)
+
+> Từ 18-12-2026 bộ não chính là `BO_NAO/BO_NAO.md` ở gốc dự án. File này chỉ để tra cứu lịch sử.
 
 ## Quyết định đã chốt
 - App local Windows, Python + tkinter. Không dùng AI trả phí: mọi phân tích chạy offline.

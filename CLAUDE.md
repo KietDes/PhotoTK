@@ -1,6 +1,8 @@
 # PhotoTK — hướng dẫn cho Claude
 
-Đọc `1_Setup_Training/docs/BRAIN.md` (quyết định, vấn đề mở, kế hoạch, nhật ký) và `1_Setup_Training/PROMPT.md` (yêu cầu đầy đủ) trước khi làm.
+**Đọc `BO_NAO/BO_NAO.md` TRƯỚC TIÊN** (bộ não: mục tiêu, quy tắc, kiến thức, tiến độ, nhật ký) và làm theo mục "Đọc gì, theo thứ tự". Yêu cầu gốc: `1_Setup_Training/PROMPT.md`.
+
+**Bộ não:** có quy tắc mới / chủ dự án duyệt điều gì / đổi công cụ / tiến độ thay đổi → ghi ngay vào `BO_NAO/BO_NAO.md`. Khi chủ dự án nói "Cập nhật bộ não" hoặc cuối phiên có thay đổi → cập nhật BO_NAO.md rồi chạy `python BO_NAO/sao_luu_bo_nao.py` (xuất chat ra `BO_NAO/LICH_SU_CHAT/`, sao lưu sang `C:\BO_NAO_BACKUP\4. PhotoTK\`).
 
 ## Cấu trúc
 - `1_Setup_Training/` — mã nguồn, dữ liệu học, công cụ build (nằm trong git, trừ Data_Training).
@@ -28,6 +30,6 @@ Tăng VERSION → build_app.py → commit + tag → GitHub Release tag `vX.Y.Z` 
 - Test trên `1_Setup_Training/Data_Training/data_learn_2` (nhanh: lấy ~14 ảnh) trước khi phát hành; xem contact sheet trước/sau.
 - Feedback người dùng ghi trong `%USERPROFILE%\PhotoTK\feedback\feedback.json` (máy đã cài).
 - KHÔNG xóa/ghi đè thư mục app khi app đang chạy.
-- Khi chủ dự án nói "cải tiến": đọc feedback → sửa → đánh dấu `done` → tăng VERSION → cập nhật CHANGELOG.md + BRAIN.md → chạy build_app.py → commit, tag `vX.Y.Z`, push.
-- Cuối mỗi phiên: thêm nhật ký vào BRAIN.md.
+- Khi chủ dự án nói "cải tiến": đọc feedback → sửa → đánh dấu `done` → tăng VERSION → cập nhật CHANGELOG.md + BO_NAO.md → chạy build_app.py → commit, tag `vX.Y.Z`, push.
+- Cuối mỗi phiên: thêm nhật ký vào BO_NAO/BO_NAO.md + chạy script sao lưu. (`docs/BRAIN.md` chỉ là nhật ký cũ.)
 - Tối ưu token: đọc file theo đoạn cần thiết, xem ảnh bằng contact sheet thu nhỏ.
