@@ -4,7 +4,7 @@ from datetime import datetime
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
-from . import APP_NAME, VERSION, ROOT
+from . import APP_NAME, VERSION, ROOT, load_config
 from .filter import run
 
 FB_FILE = os.path.join(ROOT, "feedback", "feedback.json")
@@ -40,6 +40,7 @@ class App(tk.Tk):
         self.configure(bg=BG)
         self.q = queue.Queue()
         st = _load(SETTINGS, {})
+        self.cfg = load_config()
         self.v = {k: tk.StringVar(value=st.get(k, "")) for k in ("inp", "out", "event", "mail")}
         self.v["date"] = tk.StringVar(value=datetime.now().strftime("%d-%m-%Y"))
         self.send = tk.BooleanVar(value=st.get("send", True))
@@ -97,7 +98,42 @@ class App(tk.Tk):
                  fg=YEL, bg=logo_bg).pack(anchor="w")
         tk.Label(h, text=f"v{VERSION}", font=(FONT, 11, "bold"), fg=NAVY, bg=YEL, padx=10, pady=3
                  ).pack(side="right", padx=18)
+        self.upd = tk.Button(h, font=(FONT, 10, "bold"), fg=INK, bg=YEL, activebackground=YEL2, relief="flat",
+                             padx=12, pady=4, cursor="hand2", command=self._update)
+        threading.Thread(target=self._check_update, daemon=True).start()
         tk.Frame(self, bg=YEL, height=4).pack(fill="x")
+
+    def _check_update(self):
+        from .updater import check
+        r = check()
+        if r:
+            self.newver = r
+            self.after(0, lambda: (self.upd.configure(text=f"⬆  Cập nhật v{r[0]}"), self.upd.pack(side="right")))
+
+    def _update(self):
+        ver, url = self.newver
+        self.upd.configure(text="Đang cập nhật…", state="disabled")
+
+        def go():
+            try:
+                from .updater import apply
+                ok = apply(url)
+            except Exception as e:
+                ok = e
+            self.after(0, lambda: self._updated(ver, ok))
+        threading.Thread(target=go, daemon=True).start()
+
+    def _updated(self, ver, ok):
+        import sys, subprocess
+        if ok is True:
+            messagebox.showinfo(APP_NAME, f"Đã cập nhật lên v{ver}. PhotoTK sẽ mở lại.")
+            subprocess.Popen([sys.executable, "-E", "-s", "-m", "phototk"], cwd=os.path.join(ROOT, "app"))
+            self.destroy()
+        elif ok is False:
+            messagebox.showinfo(APP_NAME, f"Bản v{ver} cần bộ cài mới: tải tại\nhttps://github.com/KietDes/PhotoTK/releases")
+        else:
+            messagebox.showerror(APP_NAME, f"Không cập nhật được: {ok}")
+        self.upd.configure(text=f"⬆  Cập nhật v{ver}", state="normal")
 
     def _card(self, parent, title=None):
         outer = ttk.Frame(parent, style="Bg.TFrame")
@@ -115,14 +151,14 @@ class App(tk.Tk):
         outer.pack(fill="x")
         rows = [("Thư mục ảnh gốc", "inp", True), ("Thư mục xuất (Google Drive)", "out", True),
                 ("Tên sự kiện", "event", False), ("Ngày (dd-mm-yyyy)", "date", False),
-                ("Gmail người nhận", "mail", False)]
+                ("Gửi thêm tới (tùy chọn)", "mail", False)]
         for i, (lbl, key, browse) in enumerate(rows, 1):
             ttk.Label(c, text=lbl, style="L.TLabel").grid(row=i, column=0, sticky="w", pady=5, padx=(0, 12))
             ttk.Entry(c, textvariable=self.v[key]).grid(row=i, column=1, sticky="we", pady=5)
             if browse:
                 ttk.Button(c, text="Chọn…", style="Pick.TButton",
                            command=lambda k=key: self._pick(k)).grid(row=i, column=2, padx=(8, 0))
-        ttk.Checkbutton(c, text="Lấy link Google Drive và gửi Gmail khi xong", variable=self.send,
+        ttk.Checkbutton(c, text=f"Lấy link Google Drive và gửi mail tới {self.cfg['mail_to']} khi xong", variable=self.send,
                         style="C.TCheckbutton").grid(row=6, column=1, sticky="w", pady=(4, 0))
         c.columnconfigure(1, weight=1)
 
@@ -160,9 +196,6 @@ class App(tk.Tk):
         except ValueError:
             messagebox.showwarning(APP_NAME, "Ngày phải có dạng dd-mm-yyyy.")
             return
-        if self.send.get() and "@" not in v["mail"]:
-            messagebox.showwarning(APP_NAME, "Nhập Gmail người nhận (hoặc bỏ chọn gửi Gmail).")
-            return
         _save(SETTINGS, {**{k: v[k] for k in ("inp", "out", "event", "mail")}, "send": self.send.get()})
         self.btn.configure(state="disabled")
         self._write(f"== {datetime.now():%H:%M:%S} Bắt đầu: {v['event']}")
@@ -178,8 +211,10 @@ class App(tk.Tk):
             if send:
                 from .gdrive import share_and_mail
                 n = len([x for x in os.listdir(dest) if x.lower().endswith(".jpg")])
-                link = share_and_mail(dest, n, v["event"], v["mail"], log)
-                msg += f"\nLink Drive: {link}\nĐã gửi mail tới: {v['mail']}"
+                to = [self.cfg["mail_to"]] + [m.strip() for m in v["mail"].replace(";", ",").split(",")
+                                             if "@" in m and m.strip() != self.cfg["mail_to"]]
+                link = share_and_mail(dest, n, v["event"], to, log)
+                msg += f"\nLink Drive: {link}\nĐã gửi mail tới: {', '.join(to)}"
             self.q.put(("done", msg))
         except Exception as e:
             traceback.print_exc()

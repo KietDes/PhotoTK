@@ -74,3 +74,10 @@ Bắt đầu phiên: đọc file này → đọc `feedback/feedback.json` (nếu
 - Lỗi build: rmtree + cài lại site-packages trong thư mục Google Drive làm mất file (PIL chỉ còn 1 file) → cài qua thư mục tạm rồi chép đè + bước kiểm tra import.
 - Vấn đề mở: v0.3 chưa thử thật (cần credentials.json); "nhặt rác/xóa vật thể" trong ảnh chưa làm (cần mô hình phân đoạn, và không được làm sai lệch sự kiện); Photoshop Action .atn vẫn thay bằng JSX tạo động.
 - Tiếp theo: chủ dự án tạo credentials.json → thử gửi link; chạy bộ ảnh thật, nhận feedback về độ mịn da / màu.
+
+### 18-12-2026 (phiên 3) — v1.0.0
+- Feedback: retouch làm biến dạng/mất chi tiết quanh mặt; da phải trắng hồng vừa phải; crop theo bố cục (1/3, toàn-trung-cận, không dư thiếu); mail mặc định kiet.nt@share4happy.com; bộ cài 1 file + cập nhật từ xa (chủ phát hành, người dùng nhận); không lưu dữ liệu thừa.
+- Quyết định: KHÔNG làm .exe cài đặt — Smart App Control (đang bật ở máy chủ dự án) chặn mọi .exe chưa ký số; ký số cần chứng chỉ trả phí. Dùng zip + .bat (cmd không bị SAC chặn) + pythonw.exe đã ký của Python.
+- Cập nhật từ xa = GitHub Releases của repo công khai KietDes/PhotoTK; chỉ chủ repo phát hành được.
+- Sự cố: build dọn 2_PhotoTK_App khi app v0.4 đang chạy -> xóa một phần runtime/DLLs và settings.json/reports (vào thùng rác Drive). Đã sửa: bỏ qua file khóa, không dừng build.
+- Việc còn chờ chủ dự án: (1) tạo GitHub Release v1.0.0 đính kèm 2 file zip; (2) Google OAuth credentials.json để bật link Drive + mail (gợi ý loại "Internal" nếu share4happy.com là Google Workspace -> không hết hạn 7 ngày).

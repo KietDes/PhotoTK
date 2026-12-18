@@ -1,6 +1,6 @@
 import os, sys, json
 
-VERSION = "0.4.0"
+VERSION = "1.0.0"
 APP_NAME = f"PhotoTK v{VERSION}"
 
 # Thư mục gốc: dev = 1_Setup_Training (src/phototk), bản đóng gói = 2_PhotoTK_App (app/phototk)
@@ -27,8 +27,10 @@ DEFAULTS = {
     "long_edge": 2560,        # cạnh dài ảnh xuất (px)
     "jpeg_quality": 84,       # chất lượng JPEG xuất (nhẹ mà nét)
     "edit_strength": 1.0,     # mức cân bằng sáng/màu (0..1)
-    "skin_smooth": 0.55,      # mức làm mịn da (0..1)
-    "skin_tone": 1.0          # mức làm da trắng hồng (0..1)
+    "skin_smooth": 0.65,      # mức làm mịn da (0..1)
+    "skin_tone": 1.0,         # mức làm da trắng hồng (0..1)
+    "mail_to": "kiet.nt@share4happy.com",   # luôn gửi link ảnh tới mail này
+    "keep_reports": 5         # chỉ giữ báo cáo của 5 lần chạy gần nhất
 }
 
 

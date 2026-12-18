@@ -1,5 +1,16 @@
 # CHANGELOG — PhotoTK
 
+## v1.0.0 — 18-12-2026 (phát hành)
+- Retouch an toàn: chỉ vùng da thật theo 478 điểm mốc MediaPipe (trừ mắt, lông mày, môi, tóc mái, viền mặt) -> hết biến dạng/mất chi tiết quanh mặt. Gaussian tách tần số giữ 85% kết cấu, làm đều màu chỉ trong vùng da.
+- Tông da trắng hồng theo đích (L*~72, a*~14, b*~11), giới hạn mỗi bước (không lố); histogram tổng thể giữ chuẩn.
+- Crop theo bố cục: giữ trọn đầu mọi người, mắt chủ thể ở đường 1/3, chủ thể theo 1/3 (đơn) hoặc cân giữa (nhóm), chiếm 35–75% khung (không dư/thiếu), không cắt ngang gối/cổ chân, tự chọn toàn/trung/cận và 1 trong 4 tỉ lệ; ảnh 1 người có thể chuyển khung dọc.
+- Mail: luôn gửi tới kiet.nt@share4happy.com (cấu hình `mail_to`), ô "Gửi thêm tới" tùy chọn.
+- Không lưu dữ liệu thừa: file TIFF tạm trong %TEMP% và xóa ngay; chỉ giữ 5 báo cáo gần nhất; bỏ file .bak.
+- Bộ cài: `PhotoTK_Setup_v1.0.0.zip` -> "Cai dat PhotoTK.bat" cài vào %USERPROFILE%\PhotoTK (không cần Admin/Python), tạo lối tắt Desktop + Start Menu, kiểm tra Photoshop/Google Drive, có "Go cai dat PhotoTK.bat".
+- Cập nhật từ xa: app tự kiểm tra GitHub Releases (repo công khai); có bản mới -> nút "Cập nhật" tải `PhotoTK_update_vX.zip` (vài MB) và tự mở lại. Bản cần thư viện mới -> báo tải bộ cài đầy đủ.
+- Build trong %LOCALAPPDATA%\PhotoTK_build (ngoài Google Drive); 2_PhotoTK_App chỉ chứa bộ cài + gói cập nhật.
+- Thử: 86 ảnh data_learn_2 -> 33 ảnh, 137 giây; Lp5 6.3, Lp95 92.2, b* -3, không cháy sáng.
+
 ## v0.4.0 — 18-12-2026 (lọc thông minh hơn + sửa theo feedback v0.2)
 Feedback chủ dự án (chạy 86 ảnh): ảnh "chảy", ám vàng, lọc còn rác, crop cắt đầu/xiên, muốn da mịn trắng hồng, giao diện đẹp theo TKUP.
 - Lọc: dò mặt bằng OpenCV YuNet, nhắm mắt/cười/há miệng bằng MediaPipe Face Landmarker (offline, miễn phí).

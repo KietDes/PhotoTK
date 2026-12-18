@@ -1,8 +1,7 @@
 """Bước 2 — Chỉnh ảnh (Photoshop) + crop tỉ lệ + xuất JPG nhẹ mà nét."""
-import os
+import os, tempfile
 from PIL import Image, ImageOps
 
-from . import ROOT
 import numpy as np
 from .tune import load_style, params, crop_box
 from .retouch import retouch
@@ -20,8 +19,7 @@ def save_jpg(img, dst, quality, long_edge=None):
 def edit_all(kept, dest, cfg, progress, log):
     """Chỉnh và xuất các ảnh được giữ. Ghi kết quả vào từng dòng (ratio, acr, out)."""
     style = load_style()
-    tmp = os.path.join(ROOT, "tmp")
-    os.makedirs(tmp, exist_ok=True)
+    tif = os.path.join(tempfile.gettempdir(), f"phototk_{os.getpid()}.tif")   # file tạm duy nhất, xóa khi xong
     ps = None
     if cfg["use_photoshop"]:
         try:
@@ -39,7 +37,6 @@ def edit_all(kept, dest, cfg, progress, log):
         r.update(ratio=ratio, angle_fix=r["angle"], acr=acr)
         try:
             if ps:
-                tif = os.path.join(tmp, "work.tif")
                 ps.edit(os.path.abspath(r["path"]), tif, r["angle"], box, acr, cfg["long_edge"])
                 with Image.open(tif) as im:
                     icc = im.info.get("icc_profile")
@@ -59,6 +56,6 @@ def edit_all(kept, dest, cfg, progress, log):
             log(f"Lỗi {r['file']}: {e}")
         progress(i, len(kept), f"Chỉnh {r['file']}")
     try:
-        os.remove(os.path.join(tmp, "work.tif"))
+        os.remove(tif)
     except OSError:
         pass

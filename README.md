@@ -1,8 +1,10 @@
 # PhotoTK
 
-Tự động lọc, chỉnh (Adobe Photoshop) và xuất ảnh sự kiện.
+Tự động lọc, chỉnh (Adobe Photoshop + retouch da), crop theo bố cục, xuất JPG nhẹ, lấy link Google Drive và gửi mail.
 
-- `1_Setup_Training/` — mã nguồn, dữ liệu học. Bấm `SETUP.bat` để học gu màu và đóng gói.
-- `2_PhotoTK_App/` — bản chạy độc lập (tạo bởi SETUP). Bấm `PhotoTK.bat`. Mang sang máy khác: copy nguyên thư mục này (máy đích cần có Photoshop).
+## Người dùng
+Tải `PhotoTK_Setup_vX.Y.Z.zip` ở mục **Releases** → giải nén → bấm `Cai dat PhotoTK.bat`. Mở PhotoTK từ Desktop.
+Cần: Windows 10/11, Adobe Photoshop 2022+, Google Drive for Desktop. Bản mới: bấm nút "Cập nhật" trong app.
 
-Xem `1_Setup_Training/CHANGELOG.md`.
+## Chủ dự án
+`1_Setup_Training/` — mã nguồn + dữ liệu học. `SETUP.bat` → bộ cài trong `2_PhotoTK_App/`. Xem `1_Setup_Training/CHANGELOG.md`.

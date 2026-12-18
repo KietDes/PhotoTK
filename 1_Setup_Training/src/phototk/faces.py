@@ -20,6 +20,11 @@ def _landmarker():
         try:
             import mediapipe as mp
             from mediapipe.tasks.python import vision, BaseOptions
+            from mediapipe.tasks.python.vision import FaceLandmarksConnections as C
+            ids = lambda cs: sorted({c.start for c in cs} | {c.end for c in cs})
+            _m["sets"] = {"oval": ids(C.FACE_LANDMARKS_FACE_OVAL), "lips": ids(C.FACE_LANDMARKS_LIPS),
+                          "leye": ids(C.FACE_LANDMARKS_LEFT_EYE), "reye": ids(C.FACE_LANDMARKS_RIGHT_EYE),
+                          "lbrow": ids(C.FACE_LANDMARKS_LEFT_EYEBROW), "rbrow": ids(C.FACE_LANDMARKS_RIGHT_EYEBROW)}
             opt = vision.FaceLandmarkerOptions(
                 base_options=BaseOptions(model_asset_path=os.path.join(MODELS, "face_landmarker.task")),
                 output_face_blendshapes=True, num_faces=1)
@@ -44,8 +49,8 @@ def detect(rgb, min_rel=0.012):
     return sorted(faces, key=lambda f: -f[2] * f[3])
 
 
-def expression(rgb, face):
-    """Điểm biểu cảm 0..1: blink (nhắm mắt), jaw (há miệng), smile (cười). None nếu không đo được."""
+def _run(rgb, face):
+    """Chạy Face Landmarker trên vùng quanh 1 mặt. Trả về (kết quả, x0, y0, tỉ lệ phóng) hoặc None."""
     lm = _landmarker()
     if not lm:
         return None
@@ -57,16 +62,37 @@ def expression(rgb, face):
     crop = np.ascontiguousarray(rgb[y0:y1, x0:x1])
     if crop.shape[0] < 32 or crop.shape[1] < 32:
         return None
+    cw, ch = crop.shape[1], crop.shape[0]
     if max(crop.shape[:2]) < 192:   # phóng to mặt nhỏ để MediaPipe đọc tốt hơn
         s = 192 / max(crop.shape[:2])
         crop = cv2.resize(crop, None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC)
     r = det.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=crop))
-    if not r.face_blendshapes:
+    return (r, x0, y0, cw, ch) if r.face_landmarks else None
+
+
+def expression(rgb, face):
+    """Điểm biểu cảm 0..1: blink (nhắm mắt), jaw (há miệng), smile (cười). None nếu không đo được."""
+    o = _run(rgb, face)
+    if not o or not o[0].face_blendshapes:
         return None
-    b = {c.category_name: c.score for c in r.face_blendshapes[0]}
+    b = {c.category_name: c.score for c in o[0].face_blendshapes[0]}
     return {"blink": (b["eyeBlinkLeft"] + b["eyeBlinkRight"]) / 2,
             "jaw": b["jawOpen"],
             "smile": (b["mouthSmileLeft"] + b["mouthSmileRight"]) / 2}
+
+
+def mesh(rgb, face):
+    """478 điểm mốc khuôn mặt (pixel trên ảnh) hoặc None."""
+    o = _run(rgb, face)
+    if not o:
+        return None
+    r, x0, y0, cw, ch = o
+    return np.array([[x0 + p.x * cw, y0 + p.y * ch] for p in r.face_landmarks[0]], np.float32)
+
+
+def sets():
+    _landmarker()
+    return _m.get("sets", {})
 
 
 def skin_mask(rgb, box):

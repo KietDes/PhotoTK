@@ -130,47 +130,67 @@ def params(st, style=None, iso=None, strength=1.0):
 NAMES = {4 / 3: "4x3", 16 / 9: "16x9", 3 / 4: "3x4", 9 / 16: "9x16"}
 
 
-def _window(A, R, cx, cy):
-    """Khung crop tỉ lệ R lớn nhất trên ảnh tỉ lệ A, căn giữa (cx, cy) chuẩn hóa."""
-    if R < A:
-        w = R / A
-        x0 = min(max(cx - w / 2, 0), 1 - w)
-        return [x0, 0.0, x0 + w, 1.0]
-    h = A / R
+def _window(A, R, cx, cy, s=1.0):
+    """Khung tỉ lệ R (cỡ s * lớn nhất) trên ảnh tỉ lệ A, căn tâm (cx, cy) chuẩn hóa, kẹp trong ảnh."""
+    w, h = (R / A, 1.0) if R < A else (1.0, A / R)
+    w, h = w * s, h * s
+    x0 = min(max(cx - w / 2, 0), 1 - w)
     y0 = min(max(cy - h / 2, 0), 1 - h)
-    return [0.0, y0, 1.0, y0 + h]
+    return [x0, y0, x0 + w, y0 + h]
 
 
-def _cover(box, faces):
-    """Tỉ lệ diện tích mặt (kèm đầu) nằm trọn trong khung."""
-    tot = inside = 0.0
-    for x, y, w, h in faces:
-        a = w * h
-        tot += a
-        if box[0] <= x - 0.15 * w and x + 1.15 * w <= box[2] and box[1] <= y - 0.6 * h and y + 1.3 * h <= box[3]:
-            inside += a
-    return inside / tot if tot else 1.0
+def _inside(box, b):
+    return box[0] <= b[0] + 1e-4 and box[1] <= b[1] + 1e-4 and b[2] <= box[2] + 1e-4 and b[3] <= box[3] + 1e-4
 
 
-def crop_box(W, H, faces):
-    """Chọn tỉ lệ + khung crop sao cho không cắt mặt/đầu nào. faces: [x,y,w,h] chuẩn hóa."""
+def crop_box(W, H, faces, min_frac=0.45):
+    """Crop theo bố cục: giữ trọn đầu mọi người, mắt chủ thể gần đường 1/3, chủ thể chiếm vừa khung
+    (không dư/thiếu), không cắt ngang chân/khớp gối; tự chọn toàn/trung/cận và 1 trong 4 tỉ lệ.
+    faces: [x,y,w,h] chuẩn hóa (lớn -> nhỏ). min_frac: cạnh dài khung >= tỉ lệ này của ảnh gốc."""
     A = W / H
     land = A >= 1
-    main, alt = (4 / 3, 16 / 9) if land else (3 / 4, 9 / 16)
     big = [f for f in faces if f[2] >= 0.015]
-    if not big:
+    main = (4 / 3) if land else (3 / 4)
+    if not big:   # không có người rõ: giữ toàn cảnh, chỉ đổi tỉ lệ
         return NAMES[main], [round(v, 4) for v in _window(A, main, 0.5, 0.5)]
-    xs0 = min(x - 0.6 * w for x, y, w, h in big); xs1 = max(x + 1.6 * w for x, y, w, h in big)
-    ys0 = min(y - 0.9 * h for x, y, w, h in big); ys1 = max(y + 2.5 * h for x, y, w, h in big)
-    cx, cy = (xs0 + xs1) / 2, (max(0, ys0) + min(1, ys1)) / 2
-    extent = (min(1, ys1) - max(0, ys0)) if land else (min(1, xs1) - max(0, xs0))
+    heads = [[x - 0.35 * w, y - 0.9 * h, x + 1.35 * w, y + 1.25 * h] for x, y, w, h in big]
+    hx0, hy0 = max(0, min(b[0] for b in heads)), max(0, min(b[1] for b in heads))
+    hx1 = min(1, max(b[2] for b in heads))
+    bx0, bx1 = max(0, min(x - 0.9 * w for x, y, w, h in big)), min(1, max(x + 1.9 * w for x, y, w, h in big))
+    by1 = min(1, max(y + 7.2 * h for x, y, w, h in big))          # chân (người đứng)
+    mx, my, mw, mh = big[0]
+    ex, ey = mx + mw / 2, my + 0.4 * mh                              # tâm mặt, đường mắt
+    gx = (hx0 + hx1) / 2
+    group = len(big) >= 3
     best = None
-    for R in (main, alt):
-        for d in (0, -0.08, 0.08, -0.16, 0.16):   # thử vài vị trí, chọn khung che trọn mặt nhiều nhất
-            box = _window(A, R, cx + (d if R < A else 0), cy + (0 if R < A else d))
-            pref = 0.0 if R == main else (0.02 if extent < 0.42 else -1.0)   # tỉ lệ hẹp chỉ khi chủ thể gọn
-            key = (round(_cover(box, big), 3) + pref, -abs(d))
-            if best is None or key > best[0]:
-                best = (key, R, box)
-    _, R, box = best
-    return NAMES[R], [round(v, 4) for v in box]
+    for R in (4 / 3, 16 / 9, 3 / 4, 9 / 16):
+        for s in (1.0, 0.9, 0.8, 0.7, 0.6, 0.5):
+            w0, h0 = ((R / A, 1.0) if R < A else (1.0, A / R))
+            if max(w0 * s * A, h0 * s) / max(A, 1) < min_frac:      # giữ đủ độ phân giải
+                continue
+            for ax in ((0.5,) if group else (1 / 3, 0.5, 2 / 3)):
+                cw, ch = w0 * s, h0 * s
+                cx = (gx if group else ex) - ax * cw + cw / 2
+                cy = ey - ch / 3 + ch / 2                                  # mắt ở 1/3 trên
+                box = _window(A, R, cx, cy, s)
+                if not all(_inside(box, [max(0, b[0]), max(0, b[1]), min(1, b[2]), min(1, b[3])]) for b in heads):
+                    continue                                               # không bao giờ cắt đầu
+                # chân: hoặc thấy đủ (toàn thân) hoặc cắt từ hông trở lên (trung/cận), tránh gối/cổ chân
+                k = (box[3] - my) / mh
+                leg = 0.0 if box[3] >= by1 - 1e-3 or k <= 4.3 else (1.0 if 4.8 <= k <= 7.0 else 0.4)
+                # độ lấp đầy: người chiếm ~35–70% khung (không dư/thiếu)
+                px0, px1 = max(bx0, box[0]), min(bx1, box[2])
+                py0, py1 = max(hy0, box[1]), min(by1, box[3])
+                fill = max(0, px1 - px0) * max(0, py1 - py0) / ((box[2] - box[0]) * (box[3] - box[1]))
+                lack = max(0, 0.35 - fill) + max(0, fill - 0.75)
+                # vị trí chủ thể theo 1/3 (đơn) hoặc cân giữa (nhóm)
+                rx = ((gx if group else ex) - box[0]) / (box[2] - box[0])
+                third = min(abs(rx - t) for t in ((0.5,) if group else (1 / 3, 0.5, 2 / 3)))
+                orient = 0.0 if (R >= 1) == land else 0.6
+                score = -3.0 * leg - 4.0 * lack - 2.0 * third - 0.8 * (1 - s) - orient - (0.3 if R in (16 / 9, 9 / 16) else 0)
+                if best is None or score > best[0]:
+                    best = (score, R, box)
+    if best is None:   # đông người/sát mép: khung lớn nhất căn theo đầu
+        box = _window(A, main, gx, (hy0 + by1) / 2)
+        return NAMES[main], [round(v, 4) for v in box]
+    return NAMES[best[1]], [round(v, 4) for v in best[2]]

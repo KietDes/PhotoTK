@@ -92,10 +92,10 @@ def share_and_mail(dest, n_files, event, to, log=print, timeout=1800):
 
     body = f"HÌNH ẢNH SỰ KIỆN: {event}\nLINK HÌNH ẢNH: {link}\nNGƯỜI GỬI: PhotoTK\n"
     msg = MIMEText(body, "plain", "utf-8")
-    msg["to"] = to
+    msg["to"] = ", ".join(to) if isinstance(to, (list, tuple)) else to
     msg["subject"] = f"[PhotoTK] Hình ảnh sự kiện {event}"
     raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
     build("gmail", "v1", credentials=c, cache_discovery=False).users().messages().send(
         userId="me", body={"raw": raw}).execute()
-    log("Đã gửi mail tới " + to)
+    log("Đã gửi mail tới " + msg["to"])
     return link

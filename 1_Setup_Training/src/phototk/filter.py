@@ -204,6 +204,9 @@ def run(inp, out_root, event, date_str, progress=None, cfg=None, log=print):
     rep_dir = os.path.join(ROOT, "reports")
     os.makedirs(rep_dir, exist_ok=True)
     rep = os.path.join(rep_dir, folder + ".csv")
+    old = sorted((os.path.join(rep_dir, f) for f in os.listdir(rep_dir) if f.endswith(".csv")), key=os.path.getmtime)
+    for f in old[:max(0, len(old) - cfg["keep_reports"] + 1)]:   # chỉ giữ vài báo cáo gần nhất
+        os.remove(f)
     cols = ["file", "status", "reason", "score", "sharp_rel", "nclear", "nfaces", "blink_main", "closed_ratio", "smile", "head_cut", "L", "hi", "cast", "ratio", "angle_fix", "out_kb", "acr"]
     with open(rep, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, cols, extrasaction="ignore")
