@@ -99,10 +99,11 @@ Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hìn
 | Google Cloud project + Drive/Gmail API + OAuth client → `credentials.json` | ⏳ sau 2SV (Claude làm trong Browser) |
 | Thử gửi link Drive + mail thật | ⏳ |
 | Cài v1.0 thật trên máy chủ dự án (tắt app v0.4 cũ trước) | ⏳ |
-| Dọn `TKUP_Photo_Share` còn sót runtime/ + thư mục giải nén v1.0.0 | ⏳ chờ chủ dự án xác nhận xóa |
+| Dọn `TKUP_Photo_Share`: đã xóa runtime/ + zip v1.0.0; thư mục `PhotoTK_Setup_v1.0.0` bị khóa (Access denied) | ⏳ chủ dự án xóa tay |
 | v1.1 sửa chất lượng (cháy/trắng/ám màu/nghiêng/người đi ngang/bố cục) + 2 chế độ (đủ N ảnh, chỉnh hết) | ✅ mã + thử 28 ảnh / ⏳ chủ dự án duyệt contact sheet |
 | Đổi tên `2_PhotoTK_App` -> `TKUP_Photo_Share` | ✅ |
-| Build bộ cài v1.1.0 + GitHub Release | ⏳ sau khi duyệt ảnh |
+| Build bộ cài v1.1.0 (TKUP_Photo_Share) + cài đè vào %USERPROFILE%\PhotoTK | ✅ 18-12 |
+| GitHub Release v1.1.0 | ⏳ sau khi duyệt ảnh + đăng nhập gh |
 | Ý tưởng sau: phân loại cảnh 5W1H (CLIP offline), dò logo (ORB), tăng tốc Photoshop | 💡 |
 
 ## 7. Nhật ký thay đổi
@@ -113,6 +114,8 @@ Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hìn
 - **18-12-2026 (phiên 3, cuối)** — Lập thư mục **BO_NAO/** (file này + LICH_SU_CHAT + script sao lưu sang `C:\BO_NAO_BACKUP`). `docs/BRAIN.md` giữ làm nhật ký kỹ thuật cũ; từ nay ghi vào BO_NAO.md.
 
 - **18-12-2026 (phiên 4)** — Feedback 14 ảnh lễ ký kết (méo, cháy, trắng, người đi ngang, không bố cục, vàng, xanh; lọc/chỉnh chưa đều) + 4 ảnh mẫu tone trắng hồng. Tìm ra lỗi đo sáng mặt (gồm khán giả) và cân trắng đo nhầm tường gỗ. Làm **v1.1.0**: chỉnh nhẹ tay + đồng đều theo cảnh, cân trắng điểm trắng+da, da trắng hồng theo mẫu (mặt+cổ+tay), xoay theo cạnh đứng, loại người đi ngang/vật che, crop không cắt ngang người, 3 chế độ (lọc tự động / đủ N ảnh / chỉnh hết), config chỉ ghi đè. Đổi `2_PhotoTK_App` -> `TKUP_Photo_Share`. Chờ chủ dự án duyệt + xác nhận danh sách xóa.
+
+- **18-12-2026 (phiên 4, tiếp)** — Chủ dự án mở app vẫn thấy v1.0.0 (do chưa build lại). Build v1.1.0 vào TKUP_Photo_Share (tự xóa runtime/ + zip cũ), cài đè vào %USERPROFILE%\PhotoTK (giữ settings/feedback), kiểm tra app báo v1.1.0. Chủ dự án chốt: chỉ giữ bản mới nhất. Bài học: **sửa mã xong phải chạy build + cài lại** thì app trên máy mới đổi.
 
 ## 8. Câu lệnh mẫu cho chủ dự án
 - Mở phiên mới: **"Đọc BO_NAO/BO_NAO.md rồi kiểm tra thư mục, tóm tắt cho tôi đang làm tới đâu."**
