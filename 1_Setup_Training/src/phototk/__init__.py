@@ -1,6 +1,6 @@
 import os, sys, json
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 APP_NAME = f"PhotoTK v{VERSION}"
 
 # Thư mục gốc: dev = 1_Setup_Training (src/phototk), bản đóng gói = TKUP_Photo_Share (app/phototk)
@@ -27,7 +27,7 @@ DEFAULTS = {
     "obstruct_low": 0.35,     # hoặc >= 35% nửa dưới khung bị che
     "use_photoshop": True,
     "long_edge": 2560,        # cạnh dài ảnh xuất (px)
-    "jpeg_quality": 84,       # chất lượng JPEG xuất (nhẹ mà nét)
+    "jpeg_quality": 88,       # chất lượng JPEG xuất (4:4:4, nét mà vẫn nhẹ)
     "edit_strength": 1.0,     # mức cân bằng sáng/màu (0..1)
     "style": "su_kien",       # kiểu chỉnh mặc định (styles.py)
     "skin_smooth": 0.65,      # hệ số mịn da (0.65 = đúng mức của kiểu chỉnh)

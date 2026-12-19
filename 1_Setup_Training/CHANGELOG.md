@@ -1,5 +1,19 @@
 # CHANGELOG — PhotoTK
 
+## v1.2.0 — 19-12-2026 (crop vừa người, màu không bệt, nét hơn, trắng răng, chế độ chỉ retouch)
+Feedback chủ dự án (bộ ảnh tốt nghiệp studio nền trắng "Test Chỉnh"): crop nhỏ quá, crop cắt người, màu bệt,
+mặt lệch tone do ánh đèn, cần trắng răng vừa phải, ảnh ra mờ/out nét; thêm chế độ chỉ retouch.
+- Crop: chủ thể vừa khung (40–85%), khoảng trống trên đầu 4–14% (trước: mắt luôn ở 1/3 -> thừa nền, người nhỏ);
+  không cắt ngang thân người ở mép trái/phải; dò vùng tay (khối da dưới mặt) -> không cắt ngang/sát tay;
+  mép dưới đặt theo tỉ lệ cơ thể đo lại trên ảnh thật (ngực / giữa đùi / đủ chân, tránh eo-tay, gối, cổ chân).
+- Màu: nhận ra ảnh nền trắng studio (high-key) -> không kéo tối cả ảnh (trước −0.6 EV), chỉ ghìm highlight nhẹ
+  (trước −60 làm nền thành xám, ảnh bệt). Highlights tối đa −45 cho mọi kiểu. Beauty: tương phản +5, độ rõ 0, nâng trắng nhẹ hơn.
+- Retouch: cân màu đều trên mặt — xoay sắc độ các mảng lệch màu do đèn (vàng/xanh một bên má, trán) về màu da
+  chung, giữ khối sáng tối; trắng răng vừa phải (chỉ trong lòng miệng, bỏ lợi/lưỡi, giảm vàng ~55%, sáng thêm ≤ +6 L*).
+- Nét: làm nét đầu ra sau thu nhỏ + retouch (chỉ kênh sáng, bỏ nhiễu nhỏ); JPEG chất lượng 88, 4:4:4
+  (không giảm màu -> viền áo xanh/vàng, mắt, chữ không nhòe). Dung lượng ~0.5–0.9 MB/ảnh 2560px.
+- Chế độ mới "Chỉ retouch da": không lọc, không chỉnh màu, không crop/xoay; chỉ mụn, da, màu da đều, răng (+ thu về 2560px).
+
 ## v1.1.1 — 18-12-2026 (retouch: sạch mà thật, không bệt)
 Feedback chủ dự án (7 ảnh chân dung studio): da cần thật, sạch, đẹp — không mịn quá, cũng không để mụn.
 - Viết lại làm mịn: tách 3 dải tần — vân da/lỗ chân lông giữ 100%, chỉ giảm dải trung (loang, sần, thâm) theo mức của kiểu chỉnh, khối sáng tối giữ nguyên -> hết da nhựa/bệt.

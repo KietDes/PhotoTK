@@ -3,7 +3,7 @@
 > File này là trí nhớ chính của dự án. Mở phiên mới (máy nào cũng được): AI đọc file này **trước tiên**.
 > Có quy tắc mới / chủ dự án duyệt điều gì / đổi công cụ / tiến độ thay đổi → ghi **ngay** vào đây.
 > Cuối phiên hoặc khi chủ dự án nói "Cập nhật bộ não": sửa file này rồi chạy `python BO_NAO/sao_luu_bo_nao.py`.
-> Cập nhật lần cuối: 18-12-2026 (v1.1.1 retouch mới; chờ chủ dự án duyệt + cài; chờ GitHub Release + Google OAuth).
+> Cập nhật lần cuối: 19-12-2026 (v1.2.0 crop/màu/nét/răng + chế độ chỉ retouch; chờ chủ dự án duyệt + cài; chờ GitHub Release + Google OAuth).
 
 ---
 
@@ -30,14 +30,16 @@ Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls
 ## 3. Quy tắc bắt buộc (chủ dự án đã chốt)
 - **Không dùng AI/dịch vụ trả phí.** Mọi phân tích chạy offline, miễn phí.
 - Chỉnh ảnh bằng **Photoshop** (máy chủ dự án: Photoshop 2022 v23.5.1).
-- **Chỉ xuất JPG**, nhẹ mà nét (cạnh dài 2560, chất lượng 84, progressive, sRGB).
+- **Chỉ xuất JPG**, nét mà nhẹ (cạnh dài 2560, chất lượng 88, 4:4:4, progressive, sRGB, làm nét đầu ra). Chủ dự án chê ảnh mờ ở q84 4:2:0 (19-12).
 - Tỉ lệ crop: 16:9, 9:16, 3:4, 4:3; crop theo bố cục (1/3, đối xứng, đường dẫn, toàn/trung/cận). **Không cắt đầu, không dư, không thiếu.**
 - Da: mịn vừa phải (không bệt, không biến dạng, giữ chi tiết quanh mặt), **trắng hồng nhưng không lố**, histogram tổng thể chuẩn. Chấp nhận chậm hơn để đẹp hơn.
 - **Tone trắng hồng chuẩn = 4 ảnh mẫu chủ dự án gửi 18-12** (chân dung studio): da L*≈80, a*≈14, b*≈2–5, nền vẫn giữ tương phản (tóc, mắt đậm). Áp cho cả mặt + cổ + tay.
 - **"Chậm mà chắc"**: ưu tiên chất lượng hơn tốc độ. Lỗi không được có: méo (nghiêng), cháy, trắng bệch, người đi ngang/vật che, không bố cục, ám vàng, ám xanh (sai nhiệt độ màu); các ảnh cùng cảnh phải đều màu.
 - **Không phải lúc nào cũng trắng hồng**: 6 kiểu chỉnh chọn trên app (`styles.py`): sự kiện không flash (mặc định, tự nhiên), có flash, buổi tối, studio, film, beauty (= trắng hồng theo ảnh mẫu).
 - Sửa lỗi trong cùng version khi chủ dự án yêu cầu "không phát sinh version".
-- **3 chế độ chạy**: Lọc tự động (30–45%) / **Lọc + chỉnh đủ N ảnh** (chủ dự án nhập N, app giữ đúng N ảnh đẹp nhất) / **Chỉnh hết không lọc**.
+- **4 chế độ chạy**: Lọc tự động (30–45%) / **Lọc + chỉnh đủ N ảnh** / **Chỉnh hết không lọc** / **Chỉ retouch da** (không màu, không crop, không lọc).
+- Mọi sửa đổi chất lượng áp cho TẤT CẢ kiểu chỉnh. Luôn trắng răng vừa phải (không vàng, không giả). Mặt lệch tone do đèn -> cân đều.
+- Crop: người vừa khung, không thừa khoảng trên đầu, không cắt người (thân, tay) ở bất kỳ mép nào.
 - Thư mục xuất do chủ dự án tự chọn (trong Google Drive); tool chỉ lấy link Drive, không upload.
 - **Mail: làm xong luôn gửi tới kiet.nt@share4happy.com** (config `mail_to`), có thể gửi thêm người khác.
 - **Không lưu dữ liệu thừa**: chỉ đọc từ nơi được chọn, ghi tới nơi được chọn; không backup/file tạm còn sót; báo cáo chỉ giữ 5 lần gần nhất.
@@ -64,6 +66,7 @@ Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls
 - Xoay thẳng theo cạnh đứng vùng giữa ảnh (LSD); cạnh ngang bị méo phối cảnh.
 - **Bài học retouch**: KHÔNG dùng khung chữ nhật/ngưỡng gắt cho mặt nạ da — ảnh nhóm bị vệt sọc giữa mặt, da loang. Dùng vùng bầu dục mềm (tính lưới 1/8 rồi phóng mượt) × mặt nạ màu làm mờ rộng, trộn lượng chỉnh giữa nhiều người. Luôn soi cận mặt ảnh NHÓM khi thử.
 - **Retouch v1.1.1 (chủ dự án: "thật, sạch, đẹp, đừng mịn quá, đừng để mụn")**: tách 3 dải tần (mịn: σ≈fw/130, trung: σ≈fw/25 KHÔNG dùng mặt nạ cho lớp nền, giảm dải trung 1−0.6×smooth); mụn = (nền trung vị − L) + 0.9×(a − nền a) > 4.5, diện tích (fw/130)²..(fw/14)², bỏ vệt dài; bóng dầu giảm ≤50% dùng mặt nạ VÙNG mặt (đốm cháy trắng không mang màu da). Ảnh trắng đen: mặt nạ theo độ sáng, bỏ bước tông. YuNet sót mặt rất to -> dò lại ở 640px.
+- **v1.2.0**: Ảnh studio nền trắng (high-key, `bright_bg` > 30%): đo sáng chỉ theo mặt, Ex ≥ −0.25, Hi ≥ −20, Wh 0 — trước đó nền trắng bị coi là "cháy" -> −0.6 EV, Hi −60 -> nền xám, ảnh bệt. Tỉ lệ cơ thể theo khung mặt YuNet (h): cằm ~1, tay chắp ở eo 2.5–3.4, giữa đùi 3.8–4.3, gối ~5, chân ~6.5 (đo trên ảnh tốt nghiệp). Mảng vàng trên má do đèn nằm NGOÀI mặt nạ màu da YCrCb -> cân bằng phải dùng vùng mặt (điểm mốc), chỉ xoay hue (giữ chroma) để không mất khối.
 - Da trong data_learn_2 vốn hồng tím (a*≈23, b*≈1) → kéo b* da cao sẽ gây ám vàng.
 - Dò nhắm mắt: Haar sai nhiều → dùng MediaPipe Face Landmarker (blendshape eyeBlink); mặt bằng YuNet.
 - Retouch an toàn: mask theo 478 điểm mốc (trừ mắt, mày, môi, viền) ∩ màu da YCrCb (loại tóc mái); mặt < 60px bỏ qua.
@@ -109,6 +112,7 @@ Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hìn
 | Build bộ cài v1.1.0 (TKUP_Photo_Share) + cài đè vào %USERPROFILE%\PhotoTK | ✅ 18-12 |
 | GitHub Release v1.1.0 | ⏳ sau khi duyệt ảnh + đăng nhập gh |
 | v1.1.1 retouch sạch mà thật (giữ vân da, xóa mụn đỏ, bớt bóng dầu, ảnh trắng đen) | ✅ mã + build / ⏳ chủ dự án duyệt, cài (tắt app trước) |
+| v1.2.0 crop vừa người + màu high-key + nét + trắng răng + cân màu mặt + chế độ chỉ retouch | ✅ mã + thử 17 ảnh Test Chỉnh qua Photoshop / ⏳ chủ dự án duyệt, cài |
 | Ý tưởng sau: phân loại cảnh 5W1H (CLIP offline), dò logo (ORB), tăng tốc Photoshop | 💡 |
 
 ## 7. Nhật ký thay đổi
@@ -125,6 +129,8 @@ Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hìn
 - **18-12-2026 (phiên 4, tiếp 2)** — Chủ dự án báo ảnh nhóm bị vệt sọc giữa mặt + da loang ("chỉnh như này chết rồi"), yêu cầu sửa không tăng version, và thêm kiểu chỉnh theo dạng ảnh. Sửa mặt nạ da (mềm, không mép), thêm 6 kiểu chỉnh (tìm hiểu hướng dẫn Fstoppers/SLR Lounge/Adobe/DPS: flash -> ghìm highlight + ấm da; đêm -> giữ mood + khử nhiễu; film -> nâng đen + split tone + hạt). Thử 6 ảnh × 6 kiểu, soi cận mặt ảnh nhóm: hết vệt. Build lại v1.1.0 + cài lại.
 
 - **18-12-2026 (phiên 5)** — Chủ dự án gửi 7 ảnh chân dung studio: retouch cần thật, sạch, không mịn quá, không để mụn. Soi cận: bản cũ làm da bệt/nhựa, sót mụn đỏ, không nhận mặt ảnh cận, bỏ qua ảnh trắng đen. Viết lại `_clean_skin` (3 dải tần + mụn tối/đỏ + dịu đỏ + bớt bóng dầu), sửa dò mặt to, hỗ trợ ảnh trắng đen. Thử 7 ảnh + ảnh nhóm IMG_9414 (8 mặt): không vệt/loang. **v1.1.1**, build (app đang chạy nên chưa cài đè).
+
+- **19-12-2026 (phiên 6)** — Chủ dự án gửi 3 ảnh tốt nghiệp (Test 8, kiểu Beauty, 101 ảnh): crop nhỏ, cắt người, màu bệt, mặt lệch tone do đèn, cần trắng răng, ảnh mờ; thêm chế độ chỉ retouch. Tìm ra: nền trắng bị coi là cháy (Ex −0.6, Hi −60), crop đặt mắt ở 1/3 nên thừa đầu, thang thân người sai, JPEG 4:2:0 q84 không làm nét đầu ra, Beauty tương phản/độ rõ âm. Sửa hết -> **v1.2.0**; thử 17 ảnh qua Photoshop (118 giây), so cũ/mới.
 
 ## 8. Câu lệnh mẫu cho chủ dự án
 - Mở phiên mới: **"Đọc BO_NAO/BO_NAO.md rồi kiểm tra thư mục, tóm tắt cho tôi đang làm tới đâu."**

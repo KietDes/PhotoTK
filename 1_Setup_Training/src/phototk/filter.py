@@ -6,7 +6,7 @@ import numpy as np, cv2
 from PIL import Image, ImageOps
 
 from . import ROOT, load_config
-from .tune import stats, tilt
+from .tune import stats, tilt, limbs
 from .faces import detect, expression
 
 EXTS = (".jpg", ".jpeg")
@@ -85,6 +85,7 @@ def analyze(path, work=1600):
         r["L"] = round(float(g.mean()), 1)
         r["hi"] = round(float((g >= 250).mean()), 4)
         r["st"] = stats(rgb, r["faces"])
+        r["hands"] = limbs(rgb, r["faces"])
         r["cast"] = round(math.hypot(r["st"]["a"], r["st"]["b"]), 1)
         r["angle"] = tilt(g)
         r["hash"] = _hash(g)
@@ -213,7 +214,8 @@ def safe_name(s):
 
 def run(inp, out_root, event, date_str, progress=None, cfg=None, log=print, mode="filter", target=None, style=None):
     """Chạy Bước 1 (lọc) + Bước 2 (chỉnh, xuất). date_str dạng dd-mm-yyyy.
-    mode: "filter" = lọc tự động theo tỉ lệ; "target" = lọc giữ đúng `target` ảnh; "all" = không lọc, chỉnh hết.
+    mode: "filter" = lọc tự động theo tỉ lệ; "target" = lọc giữ đúng `target` ảnh; "all" = không lọc, chỉnh hết;
+          "retouch" = không lọc, CHỈ retouch (không chỉnh màu, không crop, không xoay).
     Trả về (thư mục xuất, file báo cáo, thống kê)."""
     cfg = dict(cfg or load_config())
     from .styles import get
@@ -232,9 +234,11 @@ def run(inp, out_root, event, date_str, progress=None, cfg=None, log=print, mode
         for i, r in enumerate(ex.map(analyze, files, [cfg["work_size"]] * n, chunksize=2), 1):
             rows.append(r)
             progress(i, n, "Phân tích " + r["file"])
-    if mode == "all":
+    cfg["retouch_only"] = mode == "retouch"
+    if mode in ("all", "retouch"):
+        why = "chế độ chỉ retouch" if mode == "retouch" else "chế độ chỉnh hết"
         for r in rows:
-            r["status"], r["reason"] = ("LOẠI", "lỗi đọc file: " + r["err"]) if "err" in r else ("GIỮ", "chế độ chỉnh hết")
+            r["status"], r["reason"] = ("LOẠI", "lỗi đọc file: " + r["err"]) if "err" in r else ("GIỮ", why)
     else:
         select(rows, cfg, target if mode == "target" else None)
     log(f"Giữ {sum(r['status'].startswith('GIỮ') for r in rows)}/{n} ảnh để chỉnh.")

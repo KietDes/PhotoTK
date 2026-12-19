@@ -33,6 +33,7 @@ def stats(rgb, faces=()):
     # Điểm trắng: các vùng sáng gần trung tính (áo trắng, trần, tường trắng) — bỏ vùng cháy và màn LED
     m = (ch < 12) & (L > 55) & (L < 97)
     s["white_frac"] = float(m.mean())
+    s["bright_bg"] = float(((ch < 10) & (L > 80)).mean())     # nền trắng/sáng trung tính (studio high-key)
     if m.sum() > 100:
         wm = m & (L >= np.percentile(L[m], 60))
         s["a"], s["b"] = float(np.median(a[wm])), float(np.median(b[wm]))
@@ -151,14 +152,21 @@ def params(st, style=None, iso=None, strength=1.0, P=None):
         ev = 0.75 * (P["Lface"] - st["Lface"]) / SENS["ev"] + 0.25 * (P["Lmed"] - st["Lmed"]) / SENS["ev"]
     else:
         ev = (P["Lmed"] - st["Lmed"]) / SENS["ev"]
+    hk = st.get("bright_bg", 0) > 0.3           # nền trắng studio: nền sáng là CHỦ Ý, không phải cháy
+    if hk and "Lface" in st:
+        ev = (P["Lface"] + 4 - st["Lface"]) / SENS["ev"]       # chỉ theo mặt; nền trắng không kéo tối cả ảnh
     ev = _soft(ev, 0.12) * strength
-    if st["clip"] > 0.05 and ev > 0:        # đã có vùng cháy (màn LED, cửa sổ): không đẩy sáng nhiều
+    if st["clip"] > 0.05 and ev > 0 and not hk:   # đã có vùng cháy (màn LED, cửa sổ): không đẩy sáng nhiều
         ev = min(ev, 0.3)
     ev = max(P["ev_dn"], min(P["ev_up"], ev))
+    if hk:
+        ev = max(ev, -0.25)
     p = {"Ex12": round(ev, 2), "Cr12": P["Cr12"]}
     p95 = st["Lp95"] + SENS["ev"] * ev * 0.5
-    p["Hi12"] = _c(-max(0, p95 - 92) / SENS["hi"] - 150 * st["clip"] + P["hi_extra"], -60, 0)
+    p["Hi12"] = _c(-max(0, p95 - 92) / SENS["hi"] - 150 * st["clip"] + P["hi_extra"], -45, 0)
     p["Wh12"] = -10 if st["clip"] > 0.02 or p95 > 96 else 0
+    if hk:   # ghìm highlight mạnh làm nền trắng thành xám, ảnh bệt -> chỉ ghìm nhẹ
+        p["Hi12"], p["Wh12"] = max(p["Hi12"], -20), 0
     lo = st["Lp5"] + SENS["ev"] * ev * 0.4 - p["Cr12"] * SENS["cr_lo"]
     p["Bk12"] = _c(-(lo - TARGET["Lp5"]) / SENS["bk"] * 0.6, -25, 10)
     p["Sh12"] = P["sh_base"]
@@ -229,9 +237,43 @@ def _cut(box, b):
     return 0.1 < f < 0.9
 
 
-def crop_box(W, H, faces, min_frac=0.45):
-    """Crop theo bố cục: giữ trọn đầu mọi người, mắt chủ thể gần đường 1/3, chủ thể chiếm vừa khung
-    (không dư/thiếu), không cắt ngang chân/khớp gối; tự chọn toàn/trung/cận và 1 trong 4 tỉ lệ.
+def limbs(rgb, faces):
+    """Vùng da KHÔNG phải mặt/cổ (tay, cánh tay) dạng hộp chuẩn hóa [x0,y0,x1,y1] -> crop không cắt ngang tay.
+    faces: [x,y,w,h] chuẩn hóa."""
+    H, W = rgb.shape[:2]
+    s = 400 / max(W, H)
+    sm = cv2.resize(rgb, (max(1, round(W * s)), max(1, round(H * s))), interpolation=cv2.INTER_AREA)
+    h, w = sm.shape[:2]
+    m = cv2.inRange(cv2.cvtColor(sm, cv2.COLOR_RGB2YCrCb), (60, 136, 80), (255, 172, 125))
+    for x, y, fw, fh in faces[:30]:          # bỏ mặt + cổ
+        cv2.rectangle(m, (int((x - 0.25 * fw) * w), int((y - 0.6 * fh) * h)),
+                      (int((x + 1.25 * fw) * w), int((y + 1.9 * fh) * h)), 0, -1)
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n, _, st, _ = cv2.connectedComponentsWithStats(m)
+    fa = max([fw * w * fh * h for x, y, fw, fh in faces[:8]] or [w * h * 0.004])
+    out = []
+    for i in range(1, n):
+        if st[i, 4] >= max(12, 0.12 * fa):
+            x0, y0, bw, bh = st[i, :4]
+            out.append([round(x0 / w, 4), round(y0 / h, 4), round((x0 + bw) / w, 4), round((y0 + bh) / h, 4)])
+    return out[:20]
+
+
+def _hcut(edge, b, lo=0.12, hi=0.88):
+    """Cạnh ngang `edge` (tọa độ y) đi xuyên qua vùng b (không phải sát mép trên/dưới)."""
+    return b[1] + lo * (b[3] - b[1]) < edge < b[1] + hi * (b[3] - b[1])
+
+
+def _vcut(edge, b, lo=0.12, hi=0.88):
+    return b[0] + lo * (b[2] - b[0]) < edge < b[0] + hi * (b[2] - b[0])
+
+
+def crop_box(W, H, faces, min_frac=0.45, hands=()):
+    """Crop theo bố cục, CHỦ THỂ VỪA KHUNG:
+    - giữ trọn đầu (kể cả mũ) mọi người, khoảng trống trên đầu 4–14% khung (không thừa trời/tường);
+    - không cắt ngang thân người ở mép trái/phải, không cắt ngang tay (hands = vùng da tay từ `limbs`);
+    - mép dưới: thấy đủ chân, hoặc cắt ở ngực / giữa đùi (không cắt ở eo-tay, gối, cổ chân);
+    - người chiếm 40–80% khung; mắt chủ thể gần đường 1/3 (ảnh đơn) hoặc nhóm cân giữa.
     faces: [x,y,w,h] chuẩn hóa (lớn -> nhỏ). min_frac: cạnh dài khung >= tỉ lệ này của ảnh gốc."""
     A = W / H
     land = A >= 1
@@ -239,47 +281,62 @@ def crop_box(W, H, faces, min_frac=0.45):
     main = (4 / 3) if land else (3 / 4)
     if not big:   # không có người rõ: giữ toàn cảnh, chỉ đổi tỉ lệ
         return NAMES[main], [round(v, 4) for v in _window(A, main, 0.5, 0.5)]
-    heads = [[x - 0.35 * w, y - 0.9 * h, x + 1.35 * w, y + 1.25 * h] for x, y, w, h in big]
-    # đầu của MỌI người thấy được (kể cả mặt nhỏ): khung không được cắt ngang -> hoặc giữ trọn, hoặc bỏ hẳn
+    big = [f for f in big if f[2] >= 0.45 * big[0][2]] or big[:1]      # chủ thể (bỏ người nhỏ phía xa)
+    heads = [[x - 0.4 * w, y - 1.0 * h, x + 1.4 * w, y + 1.25 * h] for x, y, w, h in big]
     others = [[x - 0.35 * w, y - 0.6 * h, x + 1.35 * w, y + 1.2 * h] for x, y, w, h in faces[:30] if w >= 0.008]
+    bodies = [[max(0, x - 1.1 * w), y, min(1, x + 2.1 * w), min(1, y + 6.6 * h)] for x, y, w, h in big]
     hx0, hy0 = max(0, min(b[0] for b in heads)), max(0, min(b[1] for b in heads))
     hx1 = min(1, max(b[2] for b in heads))
-    bx0, bx1 = max(0, min(x - 0.9 * w for x, y, w, h in big)), min(1, max(x + 1.9 * w for x, y, w, h in big))
-    by1 = min(1, max(y + 7.2 * h for x, y, w, h in big))          # chân (người đứng)
+    bx0, bx1 = min(b[0] for b in bodies), max(b[2] for b in bodies)
+    by1 = min(1, max(y + 6.6 * h for x, y, w, h in big))           # chân (người đứng; h = khung mặt YuNet)
     mx, my, mw, mh = big[0]
-    ex, ey = mx + mw / 2, my + 0.4 * mh                              # tâm mặt, đường mắt
-    gx = (hx0 + hx1) / 2
+    fy = float(np.median([y for x, y, w, h in big]))
+    fh = float(np.median([h for x, y, w, h in big]))
+    ex, ey = mx + mw / 2, my + 0.4 * mh
+    gx = (bx0 + bx1) / 2
     group = len(big) >= 3
+    hands = [b for b in hands if b[1] > fy]                            # chỉ vùng da dưới mặt
     best = None
     for R in (4 / 3, 16 / 9, 3 / 4, 9 / 16):
-        for s in (1.0, 0.9, 0.8, 0.7, 0.6, 0.5):
-            w0, h0 = ((R / A, 1.0) if R < A else (1.0, A / R))
+        w0, h0 = ((R / A, 1.0) if R < A else (1.0, A / R))
+        for s in (1.0, 0.93, 0.86, 0.8, 0.74, 0.68, 0.62, 0.56, 0.5):
             if max(w0 * s * A, h0 * s) / max(A, 1) < min_frac:      # giữ đủ độ phân giải
                 continue
+            cw, ch = w0 * s, h0 * s
+            cys = [ey - ch / 3 + ch / 2] + [hy0 - hr * ch + ch / 2 for hr in (0.05, 0.09, 0.13)]
             for ax in ((0.5,) if group else (1 / 3, 0.5, 2 / 3)):
-                cw, ch = w0 * s, h0 * s
                 cx = (gx if group else ex) - ax * cw + cw / 2
-                cy = ey - ch / 3 + ch / 2                                  # mắt ở 1/3 trên
-                box = _window(A, R, cx, cy, s)
-                if not all(_inside(box, [max(0, b[0]), max(0, b[1]), min(1, b[2]), min(1, b[3])]) for b in heads):
-                    continue                                               # không bao giờ cắt đầu
-                if any(_cut(box, o) for o in others):
-                    continue                                               # không cắt ngang người khác
-                # chân: hoặc thấy đủ (toàn thân) hoặc cắt từ hông trở lên (trung/cận), tránh gối/cổ chân
-                k = (box[3] - my) / mh
-                leg = 0.0 if box[3] >= by1 - 1e-3 or k <= 4.3 else (1.0 if 4.8 <= k <= 7.0 else 0.4)
-                # độ lấp đầy: người chiếm ~35–70% khung (không dư/thiếu)
-                px0, px1 = max(bx0, box[0]), min(bx1, box[2])
-                py0, py1 = max(hy0, box[1]), min(by1, box[3])
-                fill = max(0, px1 - px0) * max(0, py1 - py0) / ((box[2] - box[0]) * (box[3] - box[1]))
-                lack = max(0, 0.35 - fill) + max(0, fill - 0.75)
-                # vị trí chủ thể theo 1/3 (đơn) hoặc cân giữa (nhóm)
-                rx = ((gx if group else ex) - box[0]) / (box[2] - box[0])
-                third = min(abs(rx - t) for t in ((0.5,) if group else (1 / 3, 0.5, 2 / 3)))
-                orient = 0.0 if (R >= 1) == land else 0.6
-                score = -6.0 * leg - 4.0 * lack - 2.0 * third - 2.5 * (1 - s) - orient - (0.3 if R in (16 / 9, 9 / 16) else 0)
-                if best is None or score > best[0]:
-                    best = (score, R, box)
+                for cy in cys:
+                    box = _window(A, R, cx, cy, s)
+                    if not all(_inside(box, [max(0, b[0]), max(0, b[1]), min(1, b[2]), min(1, b[3])]) for b in heads):
+                        continue                                           # không bao giờ cắt đầu
+                    if any(_cut(box, o) for o in others):
+                        continue                                           # không cắt ngang đầu người khác
+                    # thân người bị mép trái/phải cắt ngang
+                    side = sum(1 for b in bodies if b[3] > box[1] and
+                               ((box[0] > 1e-3 and _vcut(box[0], b, 0.15, 0.85)) or
+                                (box[2] < 1 - 1e-3 and _vcut(box[2], b, 0.15, 0.85))))
+                    # tay bị mép dưới / mép bên cắt ngang
+                    hand = sum(1 for b in hands if (box[3] < 1 - 1e-3 and _hcut(box[3], b, -0.25, 0.9) and b[2] > box[0] and b[0] < box[2])
+                               or (box[0] > 1e-3 and _vcut(box[0], b) and b[3] > box[1] and b[1] < box[3])
+                               or (box[2] < 1 - 1e-3 and _vcut(box[2], b) and b[3] > box[1] and b[1] < box[3]))
+                    # mép dưới (đo theo chiều cao khung mặt, đo trên ảnh thật): ngực k 1.6–2.4, giữa đùi 3.6–4.4,
+                    # đủ chân >= 6.6; eo-tay (2.5–3.4), gối (~5), cổ chân (~6) thì xấu
+                    k = (box[3] - fy) / fh
+                    leg = 0.0 if box[3] >= by1 - 1e-3 or 1.6 <= k <= 2.4 or 3.6 <= k <= 4.4 else 1.0
+                    head_room = (hy0 - box[1]) / ch
+                    room = max(0, head_room - 0.14) * 8 + (max(0, 0.03 - head_room) * 10 if box[1] > 1e-3 else 0)
+                    px0, px1 = max(bx0, box[0]), min(bx1, box[2])
+                    py0, py1 = max(hy0, box[1]), min(by1, box[3])
+                    fill = max(0, px1 - px0) * max(0, py1 - py0) / ((box[2] - box[0]) * (box[3] - box[1]))
+                    lack = max(0, 0.45 - fill) + max(0, fill - 0.85)
+                    rx = ((gx if group else ex) - box[0]) / (box[2] - box[0])
+                    third = min(abs(rx - t) for t in ((0.5,) if group else (1 / 3, 0.5, 2 / 3)))
+                    orient = 0.0 if (R >= 1) == land else 0.8
+                    score = (-5.0 * side - 4.0 * hand - 3.0 * leg - 4.0 * lack - 3.0 * room - 2.0 * third
+                             - 0.6 * (1 - s) - orient - (0.4 if R in (16 / 9, 9 / 16) else 0))
+                    if best is None or score > best[0]:
+                        best = (score, R, box)
     if best is None:   # đông người/sát mép: khung lớn nhất căn theo đầu
         box = _window(A, main, gx, (hy0 + by1) / 2)
         return NAMES[main], [round(v, 4) for v in box]

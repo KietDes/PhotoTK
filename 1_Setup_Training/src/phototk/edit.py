@@ -13,7 +13,19 @@ def save_jpg(img, dst, quality, long_edge=None):
     img = img.convert("RGB")
     if long_edge and max(img.size) > long_edge:
         img.thumbnail((long_edge, long_edge), Image.LANCZOS)
-    img.save(dst, "JPEG", quality=quality, optimize=True, progressive=True, subsampling="4:2:0", icc_profile=icc)
+    # 4:4:4 = không giảm độ phân giải màu -> viền áo xanh/vàng, chữ, mắt không bị nhòe
+    img.save(dst, "JPEG", quality=quality, optimize=True, progressive=True, subsampling="4:4:4", icc_profile=icc)
+
+
+def sharpen(rgb, amount=0.45, sigma=0.9, thr=2.0):
+    """Làm nét đầu ra (sau khi thu nhỏ + retouch) chỉ trên độ sáng; bỏ qua chênh lệch rất nhỏ (nhiễu, vân da mịn)
+    -> ảnh trong, không "out nét", không sinh hạt hay viền màu."""
+    lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
+    L = lab[..., 0]
+    d = L - cv2.GaussianBlur(L, (0, 0), sigma)
+    d = np.sign(d) * np.maximum(np.abs(d) - thr, 0)
+    lab[..., 0] = L + amount * d
+    return cv2.cvtColor(np.clip(lab, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)
 
 
 def film(rgb, F, seed=0):
@@ -42,7 +54,10 @@ def edit_all(kept, dest, cfg, progress, log):
     style = load_style()
     tif = os.path.join(tempfile.gettempdir(), f"phototk_{os.getpid()}.tif")   # file tạm duy nhất, xóa khi xong
     ps = None
-    if cfg["use_photoshop"]:
+    only = cfg.get("retouch_only")
+    if only:
+        log("Chế độ CHỈ RETOUCH: giữ nguyên màu và khung hình gốc, chỉ làm da/mụn/răng.")
+    if cfg["use_photoshop"] and not only:
         try:
             from .ps import Photoshop
             ps = Photoshop()
@@ -51,21 +66,34 @@ def edit_all(kept, dest, cfg, progress, log):
             log(f"KHÔNG kết nối được Photoshop ({e}) -> chỉ crop/resize, không chỉnh màu.")
             ps = None
     for r in kept:   # thông số riêng từng ảnh, rồi đồng đều theo cảnh
-        r["acr"] = params(r["st"], style, r.get("iso"), cfg["edit_strength"], P)
-    log(f"Đồng đều màu theo {harmonize(kept)} cảnh.")
+        r["acr"] = {} if only else params(r["st"], style, r.get("iso"), cfg["edit_strength"], P)
+    if not only:
+        log(f"Đồng đều màu theo {harmonize(kept)} cảnh.")
     for i, r in enumerate(kept, 1):
         name = os.path.splitext(r["file"])[0] + ".jpg"
         out = os.path.join(dest, name)
-        ratio, box = crop_box(r["W"], r["H"], r["faces"])
+        ratio, box = crop_box(r["W"], r["H"], r["faces"], hands=r.get("hands", ()))
         acr = r["acr"]
         r.update(ratio=ratio, angle_fix=r["angle"])
         try:
-            if ps:
+            if only:
+                with Image.open(r["path"]) as im:
+                    icc = im.info.get("icc_profile")
+                    im = ImageOps.exif_transpose(im).convert("RGB")
+                    if max(im.size) > cfg["long_edge"]:
+                        im.thumbnail((cfg["long_edge"], cfg["long_edge"]), Image.LANCZOS)
+                    rgb = retouch(np.asarray(im), P["smooth"] * cfg["skin_smooth"] / 0.65, 0.0)
+                    im2 = Image.fromarray(sharpen(rgb, 0.35))
+                    im2.info["icc_profile"] = icc
+                    save_jpg(im2, out, cfg["jpeg_quality"])
+                r.update(ratio="gốc", angle_fix=0)
+            elif ps:
                 ps.edit(os.path.abspath(r["path"]), tif, r["angle"], box, acr, cfg["long_edge"])
                 with Image.open(tif) as im:
                     icc = im.info.get("icc_profile")
                     rgb = retouch(np.asarray(im.convert("RGB")), P["smooth"] * cfg["skin_smooth"] / 0.65,
                                   P["tone"] * cfg["skin_tone"] / 0.85, P["skin"], P["max_dl"], P["max_db"])
+                    rgb = sharpen(rgb)
                     if P["film"]:
                         rgb = film(rgb, P["film"], i)
                     im2 = Image.fromarray(rgb)

@@ -57,8 +57,8 @@ STYLES = {
         "label": "Beauty — trắng hồng (theo ảnh mẫu)",
         # Theo 4 ảnh mẫu chủ dự án duyệt: da L*≈80, a*≈14, b*≈2–5; nền sáng trong, tương phản thấp, da mịn
         "Lface": 70, "Lmed": 62, "ev_up": 0.7, "ev_dn": -0.6, "wb": 1.0, "wb_dead": 1.5,
-        "temp_bias": -3, "tint_bias": 2, "Cr12": -5, "Cl12": -5, "vibr_max": 4, "Shrp": 25, "nr": 1.0,
-        "hi_extra": -20, "sh_base": 10, "skin": (80, 14, 4), "max_dl": 9, "max_db": 7,
+        "temp_bias": -3, "tint_bias": 2, "Cr12": 5, "Cl12": 0, "vibr_max": 4, "Shrp": 30, "nr": 1.0,
+        "hi_extra": -10, "sh_base": 10, "skin": (78, 14, 5), "max_dl": 4, "max_db": 3,
         "smooth": 0.85, "tone": 1.0, "film": None, "filter": {},
     },
 }

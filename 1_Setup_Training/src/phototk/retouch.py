@@ -92,6 +92,54 @@ def _clean_skin(f, core, m, fw, smooth, mreg=None):
     return cv2.cvtColor(lab, cv2.COLOR_LAB2RGB) * 255
 
 
+INNER_LIPS = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95]
+
+
+def _even_color(f, reg, core, fw, k=0.85):
+    """Cân màu đều trên mặt: vùng bị ánh đèn lệch SẮC (mảng vàng/xanh một bên má, trán) được xoay sắc độ về
+    màu da chung của chính mặt đó. Chỉ xoay hue ở tần số thấp; giữ độ đậm (chroma), độ sáng, khối, vân da."""
+    lab = cv2.cvtColor(np.clip(f, 0, 255) / 255, cv2.COLOR_RGB2LAB)
+    sk = core > 0
+    if sk.sum() < 50:
+        return f
+    A, B = lab[..., 1], lab[..., 2]
+    at, bt = float(np.median(A[sk])), float(np.median(B[sk]))
+    w = np.maximum(reg.astype(np.float32) / 255, 1e-3)
+    mreg = cv2.GaussianBlur(reg.astype(np.float32) / 255, (0, 0), max(2.0, fw / 20))
+    al, bl = _mblur(A, w, max(3.0, fw / 7)), _mblur(B, w, max(3.0, fw / 7))
+    dh = np.arctan2(bl, al) - np.arctan2(bt, at)
+    dh = (dh + np.pi) % (2 * np.pi) - np.pi
+    dh = np.sign(dh) * np.maximum(np.abs(dh) - 0.06, 0)          # lệch nhỏ (~3°) là tự nhiên: giữ
+    dh *= np.clip(np.hypot(al, bl) / 6, 0, 1)                     # vùng gần trung tính: không xoay
+    r = -k * mreg * np.clip(dh, -0.8, 0.8)
+    c, s_ = np.cos(r), np.sin(r)
+    lab[..., 1], lab[..., 2] = A * c - B * s_, A * s_ + B * c
+    return cv2.cvtColor(lab, cv2.COLOR_LAB2RGB) * 255
+
+
+def _teeth(f, pts, fw, gray):
+    """Trắng răng VỪA PHẢI: chỉ trong lòng miệng (điểm mốc môi trong), chỉ điểm sáng không đỏ
+    (bỏ lợi, lưỡi, kẽ tối); giảm ngả vàng còn ~45%, sáng thêm tối đa +6 L* -> sạch mà không giả."""
+    poly = pts[INNER_LIPS].astype(np.int32)
+    mouth = np.zeros(f.shape[:2], np.uint8)
+    cv2.fillPoly(mouth, [poly], 255)
+    if mouth.sum() / 255 < (fw / 25) ** 2:          # miệng khép: không có răng
+        return f
+    lab = cv2.cvtColor(np.clip(f, 0, 255) / 255, cv2.COLOR_RGB2LAB)
+    L, A, B = lab[..., 0], lab[..., 1], lab[..., 2]
+    inside = mouth > 0
+    Lm = float(np.percentile(L[inside], 70))
+    t = inside & (L > max(45, Lm - 22)) & (A < 14)
+    if t.sum() < 0.12 * inside.sum():
+        return f
+    m = cv2.GaussianBlur(t.astype(np.float32), (0, 0), max(0.8, fw / 250)) * (mouth / 255.0)
+    lab[..., 0] = L + m * np.clip((90 - L) * 0.35, 0, 6)
+    if not gray:
+        lab[..., 2] = B - m * 0.55 * np.maximum(B - 2, 0)
+        lab[..., 1] = A - m * 0.3 * np.maximum(A - 1, 0)
+    return cv2.cvtColor(lab, cv2.COLOR_LAB2RGB) * 255
+
+
 def retouch(rgb, smooth=0.5, tone=1.0, skin=(72, 13, 9), max_dl=4, max_db=3):
     out = rgb.copy()
     H, W = rgb.shape[:2]
@@ -120,7 +168,11 @@ def retouch(rgb, smooth=0.5, tone=1.0, skin=(72, 13, 9), max_dl=4, max_db=3):
             continue
         m = cv2.GaussianBlur(core.astype(np.float32) / 255, (0, 0), max(1.5, fw / 35))
         mreg = cv2.GaussianBlur(reg.astype(np.float32) / 255, (0, 0), max(1.5, fw / 35))
-        f = _clean_skin(crop.astype(np.float32), core, m, fw, smooth, mreg)
+        f = crop.astype(np.float32)
+        if not gray:
+            f = _even_color(f, reg, core, fw)
+        f = _clean_skin(f, core, m, fw, smooth, mreg)
+        f = _teeth(f, pts - [x0, y0], fw, gray)
         out[y0:y1, x0:x1] = np.clip(f, 0, 255).astype(np.uint8)
         # đo màu da mặt (sau làm mịn) để nhận vùng da cùng người
         labc = cv2.cvtColor(out[y0:y1, x0:x1], cv2.COLOR_RGB2LAB).astype(np.float32)

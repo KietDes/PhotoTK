@@ -182,6 +182,9 @@ class App(tk.Tk):
         ttk.Label(m, text="ảnh (tối thiểu, chọn ảnh đẹp nhất)", style="M.TLabel").grid(row=1, column=2, sticky="w")
         ttk.Radiobutton(m, text="Chỉnh hết tất cả (không lọc)", value="all", variable=self.mode,
                         style="C.TRadiobutton", command=self._mode_changed).grid(row=2, column=0, columnspan=3, sticky="w")
+        ttk.Radiobutton(m, text="Chỉ retouch da (giữ nguyên màu, không crop, không lọc)", value="retouch",
+                        variable=self.mode, style="C.TRadiobutton",
+                        command=self._mode_changed).grid(row=3, column=0, columnspan=3, sticky="w")
         self._mode_changed()
 
         ttk.Label(c, text="Kiểu chỉnh", style="L.TLabel").grid(row=8, column=0, sticky="w", pady=(10, 0), padx=(0, 12))
@@ -238,7 +241,8 @@ class App(tk.Tk):
         _save(SETTINGS, {**{k: v[k] for k in ("inp", "out", "event", "mail")}, "send": self.send.get(),
                          "mode": mode, "target": target or v["target"], "style": v["style"]})
         self.btn.configure(state="disabled")
-        label = {"filter": "lọc tự động", "target": f"lọc đủ {target} ảnh", "all": "chỉnh hết, không lọc"}[mode] \
+        label = {"filter": "lọc tự động", "target": f"lọc đủ {target} ảnh", "all": "chỉnh hết, không lọc",
+                 "retouch": "chỉ retouch"}[mode] \
             + ", " + self.style_lbl.get()
         self._write(f"== {datetime.now():%H:%M:%S} Bắt đầu: {v['event']} ({label})")
         threading.Thread(target=self._work, args=(v, self.send.get()), daemon=True).start()
