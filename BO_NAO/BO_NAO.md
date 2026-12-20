@@ -3,7 +3,7 @@
 > File này là trí nhớ chính của dự án. Mở phiên mới (máy nào cũng được): AI đọc file này **trước tiên**.
 > Có quy tắc mới / chủ dự án duyệt điều gì / đổi công cụ / tiến độ thay đổi → ghi **ngay** vào đây.
 > Cuối phiên hoặc khi chủ dự án nói "Cập nhật bộ não": sửa file này rồi chạy `python BO_NAO/sao_luu_bo_nao.py`.
-> Cập nhật lần cuối: 19-12-2026 (v1.2.0 crop/màu/nét/răng + chế độ chỉ retouch; đã cài vào máy; chờ chủ dự án duyệt + GitHub Release + Google OAuth).
+> Cập nhật lần cuối: 21-12-2026 (v1.2.1 nhận PNG + nút Dừng; v1.2.0 crop/màu/nét/răng + chỉ retouch; chờ chủ dự án duyệt + GitHub Release + Google OAuth).
 
 ---
 
@@ -67,6 +67,7 @@ Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls
 - **Bài học retouch**: KHÔNG dùng khung chữ nhật/ngưỡng gắt cho mặt nạ da — ảnh nhóm bị vệt sọc giữa mặt, da loang. Dùng vùng bầu dục mềm (tính lưới 1/8 rồi phóng mượt) × mặt nạ màu làm mờ rộng, trộn lượng chỉnh giữa nhiều người. Luôn soi cận mặt ảnh NHÓM khi thử.
 - **Retouch v1.1.1 (chủ dự án: "thật, sạch, đẹp, đừng mịn quá, đừng để mụn")**: tách 3 dải tần (mịn: σ≈fw/130, trung: σ≈fw/25 KHÔNG dùng mặt nạ cho lớp nền, giảm dải trung 1−0.6×smooth); mụn = (nền trung vị − L) + 0.9×(a − nền a) > 4.5, diện tích (fw/130)²..(fw/14)², bỏ vệt dài; bóng dầu giảm ≤50% dùng mặt nạ VÙNG mặt (đốm cháy trắng không mang màu da). Ảnh trắng đen: mặt nạ theo độ sáng, bỏ bước tông. YuNet sót mặt rất to -> dò lại ở 640px.
 - **v1.2.0**: Ảnh studio nền trắng (high-key, `bright_bg` > 30%): đo sáng chỉ theo mặt, Ex ≥ −0.25, Hi ≥ −20, Wh 0 — trước đó nền trắng bị coi là "cháy" -> −0.6 EV, Hi −60 -> nền xám, ảnh bệt. Tỉ lệ cơ thể theo khung mặt YuNet (h): cằm ~1, tay chắp ở eo 2.5–3.4, giữa đùi 3.8–4.3, gối ~5, chân ~6.5 (đo trên ảnh tốt nghiệp). Mảng vàng trên má do đèn nằm NGOÀI mặt nạ màu da YCrCb -> cân bằng phải dùng vùng mặt (điểm mốc), chỉ xoay hue (giữ chroma) để không mất khối.
+- **Ảnh đầu vào không chỉ có JPG**: bộ ảnh tốt nghiệp có PNG (ảnh nộp online, ~1100×1400, có cái nền trong suốt RGBA). v1.2.1 nhận JPG/PNG/TIFF/WebP, ghép nền trong suốt lên trắng (`filter.to_rgb`, JSX flatten khi không phải background layer). Luôn log số ảnh tìm thấy theo loại + file bị bỏ qua -> chủ dự án đối chiếu được.
 - Da trong data_learn_2 vốn hồng tím (a*≈23, b*≈1) → kéo b* da cao sẽ gây ám vàng.
 - Dò nhắm mắt: Haar sai nhiều → dùng MediaPipe Face Landmarker (blendshape eyeBlink); mặt bằng YuNet.
 - Retouch an toàn: mask theo 478 điểm mốc (trừ mắt, mày, môi, viền) ∩ màu da YCrCb (loại tóc mái); mặt < 60px bỏ qua.
@@ -113,6 +114,7 @@ Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hìn
 | GitHub Release v1.1.0 | ⏳ sau khi duyệt ảnh + đăng nhập gh |
 | v1.1.1 retouch sạch mà thật (giữ vân da, xóa mụn đỏ, bớt bóng dầu, ảnh trắng đen) | ✅ mã + build / ⏳ chủ dự án duyệt, cài (tắt app trước) |
 | v1.2.0 crop vừa người + màu high-key + nét + trắng răng + cân màu mặt + chế độ chỉ retouch | ✅ mã + thử 17 ảnh + đã cài vào %USERPROFILE%\PhotoTK / ⏳ chủ dự án duyệt |
+| v1.2.1 nhận PNG/TIFF/WebP (hết sót 37/242 ảnh) + nút Dừng; 2 feedback đánh dấu done | ✅ mã + thử 8 ảnh (5 PNG) qua Photoshop + thử Dừng |
 | Ý tưởng sau: phân loại cảnh 5W1H (CLIP offline), dò logo (ORB), tăng tốc Photoshop | 💡 |
 
 ## 7. Nhật ký thay đổi
@@ -131,6 +133,8 @@ Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hìn
 - **18-12-2026 (phiên 5)** — Chủ dự án gửi 7 ảnh chân dung studio: retouch cần thật, sạch, không mịn quá, không để mụn. Soi cận: bản cũ làm da bệt/nhựa, sót mụn đỏ, không nhận mặt ảnh cận, bỏ qua ảnh trắng đen. Viết lại `_clean_skin` (3 dải tần + mụn tối/đỏ + dịu đỏ + bớt bóng dầu), sửa dò mặt to, hỗ trợ ảnh trắng đen. Thử 7 ảnh + ảnh nhóm IMG_9414 (8 mặt): không vệt/loang. **v1.1.1**, build (app đang chạy nên chưa cài đè).
 
 - **19-12-2026 (phiên 6)** — Chủ dự án gửi 3 ảnh tốt nghiệp (Test 8, kiểu Beauty, 101 ảnh): crop nhỏ, cắt người, màu bệt, mặt lệch tone do đèn, cần trắng răng, ảnh mờ; thêm chế độ chỉ retouch. Tìm ra: nền trắng bị coi là cháy (Ex −0.6, Hi −60), crop đặt mắt ở 1/3 nên thừa đầu, thang thân người sai, JPEG 4:2:0 q84 không làm nét đầu ra, Beauty tương phản/độ rõ âm. Sửa hết -> **v1.2.0**; thử 17 ảnh qua Photoshop (118 giây), so cũ/mới. Chủ dự án duyệt cài: chép gói cập nhật v1.2.0 (cách của nút Cập nhật, thư viện không đổi) vào %USERPROFILE%\PhotoTK, app báo v1.2.0, giữ settings.
+
+- **21-12-2026 (phiên 7)** — 2 feedback trong app: chỉnh 242 tấm chỉ ra 205; thêm nút dừng. Báo cáo cho thấy app chỉ TÌM THẤY 205 ảnh (đã chỉnh đủ 205): 37 file PNG bị bỏ vì chỉ đọc .jpg. Sửa -> **v1.2.1** (nhận PNG/TIFF/WebP, nền trong suốt -> trắng, log số file, chống ghi đè trùng tên, nút ■ DỪNG). Thử 8 ảnh (5 PNG, 3 RGBA) + thử dừng sau 2 ảnh. Feedback đánh dấu done.
 
 ## 8. Câu lệnh mẫu cho chủ dự án
 - Mở phiên mới: **"Đọc BO_NAO/BO_NAO.md rồi kiểm tra thư mục, tóm tắt cho tôi đang làm tới đâu."**

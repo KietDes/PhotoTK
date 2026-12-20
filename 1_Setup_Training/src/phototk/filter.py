@@ -9,7 +9,22 @@ from . import ROOT, load_config
 from .tune import stats, tilt, limbs
 from .faces import detect, expression
 
-EXTS = (".jpg", ".jpeg")
+EXTS = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp")   # ảnh nhận vào (PNG: ảnh nộp online, ảnh thẻ...)
+
+
+class Stopped(Exception):
+    """Người dùng bấm DỪNG."""
+
+
+def to_rgb(im):
+    """Ảnh bất kỳ -> RGB. Ảnh có nền trong suốt (PNG RGBA/LA/P) được ghép lên nền TRẮNG
+    (convert thẳng sẽ ra nền đen/rác ở vùng trong suốt)."""
+    if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+        im = im.convert("RGBA")
+        bg = Image.new("RGB", im.size, (255, 255, 255))
+        bg.paste(im, mask=im.getchannel("A"))
+        return bg
+    return im.convert("RGB")
 def _lap(g):
     return float(cv2.Laplacian(g, cv2.CV_64F).var())
 
@@ -49,7 +64,7 @@ def analyze(path, work=1600):
         r["time"] = _shot_time(ex)
         r["iso"] = ex.get_ifd(0x8769).get(34855)
         im.draft("RGB", (work, work))
-        im = ImageOps.exif_transpose(im).convert("RGB")
+        im = to_rgb(ImageOps.exif_transpose(im))
         r["obstruct"] = _obstruct(cv2.cvtColor(np.asarray(im), cv2.COLOR_RGB2GRAY))   # đo ở độ phân giải giải mã (~2x)
         im.thumbnail((work, work))
         rgb = np.asarray(im)
@@ -212,10 +227,12 @@ def safe_name(s):
     return re.sub(r'[<>:"/\\|?*]+', "-", s).strip(" .") or "Su kien"
 
 
-def run(inp, out_root, event, date_str, progress=None, cfg=None, log=print, mode="filter", target=None, style=None):
+def run(inp, out_root, event, date_str, progress=None, cfg=None, log=print, mode="filter", target=None, style=None,
+        stop=None):
     """Chạy Bước 1 (lọc) + Bước 2 (chỉnh, xuất). date_str dạng dd-mm-yyyy.
     mode: "filter" = lọc tự động theo tỉ lệ; "target" = lọc giữ đúng `target` ảnh; "all" = không lọc, chỉnh hết;
           "retouch" = không lọc, CHỈ retouch (không chỉnh màu, không crop, không xoay).
+    stop: hàm trả True khi người dùng bấm DỪNG -> dừng sau ảnh đang làm, vẫn ghi báo cáo phần đã xong.
     Trả về (thư mục xuất, file báo cáo, thống kê)."""
     cfg = dict(cfg or load_config())
     from .styles import get
@@ -223,10 +240,19 @@ def run(inp, out_root, event, date_str, progress=None, cfg=None, log=print, mode
         cfg["style"] = style
     cfg.update(get(cfg.get("style"))["filter"])     # ngưỡng lọc riêng theo kiểu (vd. buổi tối nới mờ/tối)
     progress = progress or (lambda i, n, msg: None)
-    files = sorted(os.path.join(inp, f) for f in os.listdir(inp) if f.lower().endswith(EXTS))
+    stop = stop or (lambda: False)
+    names = [f for f in os.listdir(inp) if os.path.isfile(os.path.join(inp, f))]
+    files = sorted(os.path.join(inp, f) for f in names if f.lower().endswith(EXTS))
     n = len(files)
     if not n:
-        raise ValueError("Không tìm thấy ảnh JPG trong thư mục đầu vào.")
+        raise ValueError("Không tìm thấy ảnh (JPG/PNG/TIFF/WebP) trong thư mục đầu vào.")
+    from collections import Counter
+    kinds = Counter(os.path.splitext(f)[1].lower().lstrip(".").replace("jpeg", "jpg").upper() for f in files)
+    skip = [f for f in names if not f.lower().endswith(EXTS) and not f.lower().endswith((".ini", ".db"))]
+    log(f"Tìm thấy {n} ảnh (" + ", ".join(f"{v} {k}" for k, v in kinds.most_common()) + ")"
+        + (f"; bỏ qua {len(skip)} file không phải ảnh: {', '.join(skip[:5])}{'…' if len(skip) > 5 else ''}" if skip else "")
+        + (f". Thư mục con không được đọc: {sum(os.path.isdir(os.path.join(inp, f)) for f in os.listdir(inp))}."
+           if any(os.path.isdir(os.path.join(inp, f)) for f in os.listdir(inp)) else "."))
 
     rows = []
     workers = max(1, (os.cpu_count() or 2) - 1)
@@ -234,6 +260,9 @@ def run(inp, out_root, event, date_str, progress=None, cfg=None, log=print, mode
         for i, r in enumerate(ex.map(analyze, files, [cfg["work_size"]] * n, chunksize=2), 1):
             rows.append(r)
             progress(i, n, "Phân tích " + r["file"])
+            if stop():
+                ex.shutdown(wait=False, cancel_futures=True)
+                raise Stopped("Đã dừng khi đang phân tích ảnh (chưa chỉnh ảnh nào).")
     cfg["retouch_only"] = mode == "retouch"
     if mode in ("all", "retouch"):
         why = "chế độ chỉ retouch" if mode == "retouch" else "chế độ chỉnh hết"
@@ -248,7 +277,7 @@ def run(inp, out_root, event, date_str, progress=None, cfg=None, log=print, mode
     os.makedirs(dest, exist_ok=True)
     kept = [r for r in rows if r["status"].startswith("GIỮ")]
     from .edit import edit_all
-    edit_all(kept, dest, cfg, progress, log)
+    done = edit_all(kept, dest, cfg, progress, log, stop)
 
     rep_dir = os.path.join(ROOT, "reports")
     os.makedirs(rep_dir, exist_ok=True)
@@ -261,7 +290,8 @@ def run(inp, out_root, event, date_str, progress=None, cfg=None, log=print, mode
         w = csv.DictWriter(f, cols, extrasaction="ignore")
         w.writeheader()
         w.writerows(sorted(rows, key=lambda r: r["file"]))
-    stats = {"total": n, "kept": len(kept), "rescued": sum(r["status"] == "GIỮ (cứu)" for r in rows)}
+    stats = {"total": n, "kept": len(kept), "rescued": sum(r["status"] == "GIỮ (cứu)" for r in rows),
+             "done": done, "stopped": done < len(kept) and stop()}
     return dest, rep, stats
 
 

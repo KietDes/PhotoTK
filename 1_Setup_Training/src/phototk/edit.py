@@ -46,7 +46,7 @@ def film(rgb, F, seed=0):
     return cv2.cvtColor(np.clip(out, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)
 
 
-def edit_all(kept, dest, cfg, progress, log):
+def edit_all(kept, dest, cfg, progress, log, stop=None):
     """Chỉnh và xuất các ảnh được giữ theo kiểu chỉnh cfg["style"]. Ghi kết quả vào từng dòng (ratio, acr, out)."""
     from .styles import get
     P = get(cfg.get("style"))
@@ -69,8 +69,20 @@ def edit_all(kept, dest, cfg, progress, log):
         r["acr"] = {} if only else params(r["st"], style, r.get("iso"), cfg["edit_strength"], P)
     if not only:
         log(f"Đồng đều màu theo {harmonize(kept)} cảnh.")
+    from .filter import to_rgb
+    stop = stop or (lambda: False)
+    used, done = set(), 0
     for i, r in enumerate(kept, 1):
-        name = os.path.splitext(r["file"])[0] + ".jpg"
+        if stop():
+            for x in kept[i - 1:]:
+                x["reason"] = (x.get("reason", "") + " | CHƯA CHỈNH (đã bấm Dừng)").strip(" |")
+            log(f"Đã dừng theo yêu cầu: chỉnh xong {done}/{len(kept)} ảnh.")
+            break
+        stem = os.path.splitext(r["file"])[0]
+        name = stem + ".jpg"
+        if name.lower() in used:       # vd. IMG_1.jpg và IMG_1.png cùng thư mục -> không ghi đè nhau
+            name = f"{stem}_{os.path.splitext(r['file'])[1].lstrip('.').lower()}.jpg"
+        used.add(name.lower())
         out = os.path.join(dest, name)
         ratio, box = crop_box(r["W"], r["H"], r["faces"], hands=r.get("hands", ()))
         acr = r["acr"]
@@ -79,7 +91,7 @@ def edit_all(kept, dest, cfg, progress, log):
             if only:
                 with Image.open(r["path"]) as im:
                     icc = im.info.get("icc_profile")
-                    im = ImageOps.exif_transpose(im).convert("RGB")
+                    im = to_rgb(ImageOps.exif_transpose(im))
                     if max(im.size) > cfg["long_edge"]:
                         im.thumbnail((cfg["long_edge"], cfg["long_edge"]), Image.LANCZOS)
                     rgb = retouch(np.asarray(im), P["smooth"] * cfg["skin_smooth"] / 0.65, 0.0)
@@ -101,11 +113,12 @@ def edit_all(kept, dest, cfg, progress, log):
                     save_jpg(im2, out, cfg["jpeg_quality"])
             else:
                 with Image.open(r["path"]) as im:
-                    im = ImageOps.exif_transpose(im)
+                    im = to_rgb(ImageOps.exif_transpose(im))
                     w, h = im.size
                     im = im.crop((int(box[0] * w), int(box[1] * h), int(box[2] * w), int(box[3] * h)))
                     save_jpg(im, out, cfg["jpeg_quality"], cfg["long_edge"])
             r["out_kb"] = round(os.path.getsize(out) / 1024)
+            done += 1
         except Exception as e:
             r["reason"] = (r.get("reason", "") + f" | LỖI CHỈNH: {e}").strip(" |")
             log(f"Lỗi {r['file']}: {e}")
@@ -114,3 +127,4 @@ def edit_all(kept, dest, cfg, progress, log):
         os.remove(tif)
     except OSError:
         pass
+    return done

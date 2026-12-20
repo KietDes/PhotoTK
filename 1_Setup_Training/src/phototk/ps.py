@@ -10,7 +10,8 @@ var out = "ok";
 try {
   if (doc.mode != DocumentMode.RGB) doc.changeMode(ChangeMode.RGB);
   if (doc.bitsPerChannel != BitsPerChannelType.EIGHT) doc.bitsPerChannel = BitsPerChannelType.EIGHT;
-  if (doc.layers.length > 1) doc.flatten();
+  // nhiều lớp hoặc PNG nền trong suốt -> gộp lớp (phần trong suốt thành nền trắng)
+  if (doc.layers.length > 1 || !doc.activeLayer.isBackgroundLayer) doc.flatten();
   var W = doc.width.as("px"), H = doc.height.as("px");
   var k = 1;
   if (P.angle) {

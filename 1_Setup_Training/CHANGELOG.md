@@ -1,5 +1,14 @@
 # CHANGELOG — PhotoTK
 
+## v1.2.1 — 21-12-2026 (không sót ảnh PNG + nút Dừng)
+Feedback trong app: "chỉnh 245 tấm mà chỉ chỉnh có 205 tấm"; "thêm nút dừng lệnh chỉnh".
+- Nguyên nhân sót ảnh: thư mục có 242 file = 205 JPG + 37 PNG (ảnh nộp online); app chỉ đọc .jpg/.jpeg nên bỏ qua
+  toàn bộ PNG mà không báo. Nay nhận JPG, PNG, TIFF, WebP; PNG nền trong suốt được ghép lên nền trắng (cả trong
+  Photoshop lẫn chế độ chỉ retouch); đầu mỗi lần chạy log rõ "Tìm thấy N ảnh (x JPG, y PNG)", file bị bỏ qua, thư mục con không đọc.
+- Hai file trùng tên khác đuôi (IMG_1.jpg + IMG_1.png) không còn ghi đè nhau (file sau thêm hậu tố _png).
+- Nút ■ DỪNG cạnh RUN: làm xong ảnh đang dở rồi dừng, giữ ảnh đã chỉnh, ghi báo cáo (ảnh chưa chỉnh ghi "CHƯA CHỈNH"), không gửi mail.
+- Thông báo cuối ghi rõ: tìm thấy / giữ / đã xuất, cảnh báo nếu có ảnh lỗi khi chỉnh.
+
 ## v1.2.0 — 19-12-2026 (crop vừa người, màu không bệt, nét hơn, trắng răng, chế độ chỉ retouch)
 Feedback chủ dự án (bộ ảnh tốt nghiệp studio nền trắng "Test Chỉnh"): crop nhỏ quá, crop cắt người, màu bệt,
 mặt lệch tone do ánh đèn, cần trắng răng vừa phải, ảnh ra mờ/out nét; thêm chế độ chỉ retouch.

@@ -5,7 +5,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
 from . import APP_NAME, VERSION, ROOT, load_config
-from .filter import run
+from .filter import run, Stopped
 
 FB_FILE = os.path.join(ROOT, "feedback", "feedback.json")
 SETTINGS = os.path.join(ROOT, "settings.json")
@@ -78,6 +78,10 @@ class App(tk.Tk):
         s.map("Pick.TButton", background=[("active", SKY2)])
         s.configure("Run.TButton", font=(FONT, 14, "bold"), background=YEL, foreground=INK, borderwidth=0, padding=(10, 12))
         s.map("Run.TButton", background=[("active", YEL2), ("disabled", "#E5E7EB")])
+        s.configure("Stop.TButton", font=(FONT, 14, "bold"), background="#DC2626", foreground="white", borderwidth=0,
+                    padding=(10, 12))
+        s.map("Stop.TButton", background=[("active", "#B91C1C"), ("disabled", "#E5E7EB")],
+              foreground=[("disabled", "#9CA3AF")])
         s.configure("Sky.Horizontal.TProgressbar", troughcolor=LIGHT, background=SKY, bordercolor=LIGHT,
                     lightcolor=SKY, darkcolor=SKY, thickness=14)
         s.configure("C.TCheckbutton", background=CARD, foreground=INK)
@@ -191,8 +195,13 @@ class App(tk.Tk):
         ttk.Combobox(c, textvariable=self.style_lbl, values=[l for _, l in self.styles], state="readonly",
                      width=42).grid(row=8, column=1, sticky="w", pady=(10, 0))
 
-        self.btn = ttk.Button(f, text="▶   RUN", style="Run.TButton", command=self._start)
-        self.btn.pack(fill="x", pady=12)
+        bar = ttk.Frame(f, style="Bg.TFrame")
+        bar.pack(fill="x", pady=12)
+        self.stop_ev = threading.Event()
+        self.btn = ttk.Button(bar, text="▶   RUN", style="Run.TButton", command=self._start)
+        self.btn.pack(side="left", fill="x", expand=True)
+        self.stop_btn = ttk.Button(bar, text="■  DỪNG", style="Stop.TButton", command=self._stop, state="disabled")
+        self.stop_btn.pack(side="left", padx=(10, 0))
 
         outer2, c2 = self._card(f)
         outer2.pack(fill="both", expand=True)
@@ -241,19 +250,36 @@ class App(tk.Tk):
         _save(SETTINGS, {**{k: v[k] for k in ("inp", "out", "event", "mail")}, "send": self.send.get(),
                          "mode": mode, "target": target or v["target"], "style": v["style"]})
         self.btn.configure(state="disabled")
+        self.stop_ev.clear()
+        self.stop_btn.configure(state="normal")
         label = {"filter": "lọc tự động", "target": f"lọc đủ {target} ảnh", "all": "chỉnh hết, không lọc",
                  "retouch": "chỉ retouch"}[mode] \
             + ", " + self.style_lbl.get()
         self._write(f"== {datetime.now():%H:%M:%S} Bắt đầu: {v['event']} ({label})")
         threading.Thread(target=self._work, args=(v, self.send.get()), daemon=True).start()
 
+    def _stop(self):
+        """Dừng lệnh đang chạy: làm xong ảnh hiện tại rồi dừng, ghi báo cáo phần đã xong, không gửi mail."""
+        if messagebox.askyesno(APP_NAME, "Dừng lệnh đang chạy?\nẢnh đang làm dở sẽ xong rồi mới dừng; "
+                                         "các ảnh đã chỉnh vẫn được giữ."):
+            self.stop_ev.set()
+            self.stop_btn.configure(state="disabled")
+            self._write("■ Đang dừng… (chờ xong ảnh hiện tại)")
+
     def _work(self, v, send):
         log = lambda m: self.q.put(("log", m))
         try:
             prog = lambda i, n, m: self.q.put(("prog", i, n, m))
-            dest, rep, s = run(v["inp"], v["out"], v["event"], v["date"], prog, log=log, mode=v["mode"], target=v["n"], style=v["style"])
-            msg = (f"Xong: giữ {s['kept']}/{s['total']} ảnh (cứu thêm {s['rescued']}).\n"
+            dest, rep, s = run(v["inp"], v["out"], v["event"], v["date"], prog, log=log, mode=v["mode"],
+                               target=v["n"], style=v["style"], stop=self.stop_ev.is_set)
+            if s.get("stopped"):
+                self.q.put(("stopped", f"■ ĐÃ DỪNG: chỉnh xong {s['done']}/{s['kept']} ảnh (không gửi mail).\n"
+                                       f"Thư mục: {dest}\nBáo cáo: {rep}"))
+                return
+            msg = (f"Xong: tìm thấy {s['total']} ảnh, giữ {s['kept']}, đã xuất {s['done']} (cứu thêm {s['rescued']}).\n"
                    f"Thư mục: {dest}\nBáo cáo: {rep}")
+            if s["done"] < s["kept"]:
+                msg += f"\n⚠ {s['kept'] - s['done']} ảnh lỗi khi chỉnh — xem cột reason trong báo cáo."
             if send:
                 from .gdrive import share_and_mail
                 n = len([x for x in os.listdir(dest) if x.lower().endswith(".jpg")])
@@ -262,6 +288,8 @@ class App(tk.Tk):
                 link = share_and_mail(dest, n, v["event"], to, log)
                 msg += f"\nLink Drive: {link}\nĐã gửi mail tới: {', '.join(to)}"
             self.q.put(("done", msg))
+        except Stopped as e:
+            self.q.put(("stopped", "■ " + str(e)))
         except Exception as e:
             traceback.print_exc()
             self.q.put(("err", str(e)))
@@ -278,8 +306,9 @@ class App(tk.Tk):
                     self.status.configure(text=f"{msg}  ({i}/{n})")
                 else:
                     self._write(m[1])
-                    self.status.configure(text="✔ Hoàn tất" if m[0] == "done" else "✖ Lỗi")
+                    self.status.configure(text={"done": "✔ Hoàn tất", "stopped": "■ Đã dừng"}.get(m[0], "✖ Lỗi"))
                     self.btn.configure(state="normal")
+                    self.stop_btn.configure(state="disabled")
                     if m[0] == "err":
                         messagebox.showerror(APP_NAME, m[1])
         except queue.Empty:

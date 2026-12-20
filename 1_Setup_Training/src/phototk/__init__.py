@@ -1,6 +1,6 @@
 import os, sys, json
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 APP_NAME = f"PhotoTK v{VERSION}"
 
 # Thư mục gốc: dev = 1_Setup_Training (src/phototk), bản đóng gói = TKUP_Photo_Share (app/phototk)
