@@ -37,13 +37,19 @@ def _landmarker():
     return _m["lm"]
 
 
-def detect(rgb, min_rel=0.012):
+def detect(rgb, min_rel=0.012, max_side=2560):
     """Trả về danh sách mặt [x, y, w, h, score] (pixel), lớn -> nhỏ. Bỏ mặt quá nhỏ (< min_rel * cạnh ngang)."""
     h, w = rgb.shape[:2]
     yn = _yunet()
-    yn.setInputSize((w, h))
-    _, res = yn.detect(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
     s = 1.0
+    if max(w, h) > max_side:   # ảnh đủ pixel (26-60MP): dò trên bản thu nhỏ rồi quy đổi tọa độ -> nhanh và ổn định hơn
+        s = max_side / max(w, h)
+        small = cv2.resize(rgb, (round(w * s), round(h * s)), interpolation=cv2.INTER_AREA)
+        yn.setInputSize((small.shape[1], small.shape[0]))
+        _, res = yn.detect(cv2.cvtColor(small, cv2.COLOR_RGB2BGR))
+    else:
+        yn.setInputSize((w, h))
+        _, res = yn.detect(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
     if res is None and max(w, h) > 800:
         # mặt rất to (ảnh cận chân dung) YuNet hay bỏ sót ở độ phân giải gốc -> dò lại trên ảnh thu nhỏ
         s = 640 / max(w, h)

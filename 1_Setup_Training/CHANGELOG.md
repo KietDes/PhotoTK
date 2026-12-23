@@ -1,5 +1,35 @@
 # CHANGELOG — PhotoTK
 
+## v2.0.0 — 23-12-2026 (mỗi việc một module tích chọn, sáng đều cả lô, giữ nguyên pixel, JPG/PNG, tự cập nhật)
+Yêu cầu chủ dự án: tool chưa thân thiện/hiệu quả/chính xác; chế độ bị trùng lặp; ảnh "cái sáng cái tối"; crop lụi,
+cắt đầu cắt đuôi; xuất ra mờ bệt; thêm JPG/PNG, giới hạn 5000, hủy/dừng lệnh, nhật ký từng bước; đóng gói chắc chắn.
+- **Module tích chọn** thay 4 chế độ trùng lặp: ☑ Lọc (tự nhập giữ bao nhiêu % hoặc bao nhiêu ảnh) ☑ Cân bằng sáng + màu
+  ☑ Crop bố cục ☑ Retouch da — bật/tắt độc lập, kết hợp tùy ý. Chỉ tích Lọc = chép nguyên file gốc của ảnh được chọn.
+- **Cân bằng trước, lớp màu sau**: Photoshop Camera Raw cân sáng/cân trắng -> app ĐO LẠI ảnh đã chỉnh (sáng mặt chủ thể,
+  điểm trắng) và bù phần còn lệch bằng đường cong vùng trung (giữ điểm đen/trắng, không cháy, không bệt) -> rồi mới phủ
+  lớp màu của kiểu chỉnh. Mọi ảnh về cùng mức sáng mặt (đo trên 18 ảnh thử: lệch chuẩn sáng mặt trong cùng bộ giảm rõ).
+- **Crop nhẹ tay, đúng tỉ lệ tuyệt đối**: khung pixel nguyên a·k × b·k (4:3, 3:4, 16:9, 9:16), không bao giờ kéo dãn/bóp;
+  khung crop >= 80% ảnh gốc (người chụp đã chọn khung, app chỉ gọt tỉ lệ + chỉnh bố cục); không cắt đầu/người;
+  ảnh không crop nổi mà không cắt người thì giữ khung gốc (3:2 của máy ảnh).
+- **Giữ nguyên chất lượng**: mặc định GIỮ NGUYÊN số pixel (trước: ép về 2560px nên mờ), JPEG chất lượng 93 4:4:4, mã hóa
+  1 lần, giữ hồ sơ màu + EXIF. Có thể chọn 4000px / 2560px khi cần nhẹ. Tông da tính trên bản thu nhỏ rồi áp theo dải
+  -> ảnh 60MP không tốn vài GB RAM.
+- **Xuất JPG hoặc PNG** (chọn trên giao diện).
+- **Tối đa 5000 ảnh mỗi lần chạy** (nhiều hơn: làm 5000 ảnh đầu và báo rõ còn lại từ file nào); Photoshop được dọn bộ nhớ
+  đệm mỗi 25 ảnh để chạy lô dài không ì.
+- **⏸ Tạm dừng / ▶ Tiếp tục / ■ Hủy**; Hủy được cả khi đang chờ Drive đồng bộ. Đóng app khi đang chạy có hỏi lại.
+- **Nhật ký từng bước** (có giờ, có màu): từng ảnh phân tích, từng ảnh bị loại + lý do, từng ảnh chỉnh với thông số
+  Photoshop, crop, mức cân bằng trước→sau, số mặt retouch, kích thước, dung lượng, thời gian.
+- Giao diện 2 cột (trái: 3 bước chọn; phải: nút chạy + tiến độ + nhật ký), luôn vừa màn hình laptop.
+- **Sửa lỗi ngầm**: Photoshop khởi động chậm trả "Server execution failed" -> trước đây app ÂM THẦM bỏ chỉnh màu; nay thử
+  lại 4 lần, không được thì báo rõ và dùng bộ cân bằng dự phòng. Lỗi gửi mail không còn làm mất thông báo ảnh đã xuất.
+  Kiểm tra trước khi chạy: thư mục xuất phải trong Drive + đã kết nối Google nếu tích gửi mail; thư mục xuất không trùng ảnh gốc.
+- **Cập nhật từ xa không cần GitHub Release**: app đọc `version.json` trên GitHub lúc mở (và mỗi 30 phút), có bản mới thì
+  hỏi 1 câu rồi tự tải mã của tag đó, kiểm tra (đúng version, đúng thư viện, biên dịch được) rồi mới thay và mở lại.
+- **Bộ cài**: báo rõ nếu chưa giải nén zip; chờ đóng app thay vì ép tắt; thay sạch bản cũ (runtime/app/models) nhưng giữ
+  settings, feedback, config, kết nối Google; gỡ nhãn "tải từ Internet"; tự kiểm tra chạy được trước khi báo xong.
+- Mã: tách `crop.py` (bố cục), `pipeline.py` (điều phối); `filter.py` chỉ còn phân tích + lọc.
+
 ## v1.2.1 — 21-12-2026 (không sót ảnh PNG + nút Dừng)
 Feedback trong app: "chỉnh 245 tấm mà chỉ chỉnh có 205 tấm"; "thêm nút dừng lệnh chỉnh".
 - Nguyên nhân sót ảnh: thư mục có 242 file = 205 JPG + 37 PNG (ảnh nộp online); app chỉ đọc .jpg/.jpeg nên bỏ qua

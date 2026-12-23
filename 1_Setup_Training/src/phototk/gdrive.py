@@ -68,7 +68,7 @@ def _count(svc, fid):
             return n
 
 
-def share_and_mail(dest, n_files, event, to, log=print, timeout=1800):
+def share_and_mail(dest, n_files, event, to, log=print, timeout=3600, cancel=None):
     parts = drive_parts(dest)
     if not parts:
         raise RuntimeError("Thư mục xuất không nằm trong Google Drive (My Drive) nên không lấy được link.")
@@ -82,8 +82,11 @@ def share_and_mail(dest, n_files, event, to, log=print, timeout=1800):
         done = _count(drive, fid) if fid else 0
         if fid and done >= n_files:
             break
-        log(f"  đã đồng bộ {done}/{n_files} ảnh")
-        time.sleep(20)
+        log(f"  Drive đã đồng bộ {done}/{n_files} ảnh…")
+        for _ in range(20):                          # chờ 20 giây nhưng vẫn nghe nút Hủy
+            if cancel and cancel():
+                raise RuntimeError("Đã hủy khi đang chờ Google Drive đồng bộ (ảnh đã xuất xong, chưa gửi mail).")
+            time.sleep(1)
     else:
         raise RuntimeError("Hết thời gian chờ Drive đồng bộ. Kiểm tra Google Drive for Desktop rồi chạy lại.")
     drive.permissions().create(fileId=fid, body={"type": "anyone", "role": "reader"}).execute()

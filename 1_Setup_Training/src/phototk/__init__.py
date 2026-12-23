@@ -1,6 +1,6 @@
 import os, sys, json
 
-VERSION = "1.2.1"
+VERSION = "2.0.0"
 APP_NAME = f"PhotoTK v{VERSION}"
 
 # Thư mục gốc: dev = 1_Setup_Training (src/phototk), bản đóng gói = TKUP_Photo_Share (app/phototk)
@@ -26,8 +26,8 @@ DEFAULTS = {
     "obstruct": 0.18,         # >= 18% khung bị khối nhòe che (người đi ngang/đầu sát máy) -> ảnh lỗi
     "obstruct_low": 0.35,     # hoặc >= 35% nửa dưới khung bị che
     "use_photoshop": True,
-    "long_edge": 2560,        # cạnh dài ảnh xuất (px)
-    "jpeg_quality": 88,       # chất lượng JPEG xuất (4:4:4, nét mà vẫn nhẹ)
+    "jpeg_quality": 93,       # chất lượng JPEG xuất (4:4:4; 93 = không thấy khác bản gốc, dung lượng hợp lý)
+    "max_files": 5000,        # số ảnh tối đa mỗi lần chạy
     "edit_strength": 1.0,     # mức cân bằng sáng/màu (0..1)
     "style": "su_kien",       # kiểu chỉnh mặc định (styles.py)
     "skin_smooth": 0.65,      # hệ số mịn da (0.65 = đúng mức của kiểu chỉnh)
@@ -48,3 +48,50 @@ def load_config():
     except Exception:
         pass
     return cfg
+
+
+# Các MODULE của một lần chạy — mỗi việc bật/tắt độc lập (giao diện là các ô tích).
+OPTIONS = {
+    "filter": True,      # lọc ảnh đẹp
+    "keep": 30,          # giữ lại bao nhiêu...
+    "keep_unit": "%",    # ..."%" tổng số ảnh, hoặc "ảnh" (số tấm)
+    "color": True,       # cân bằng sáng + màu (Photoshop) rồi phủ lớp màu của kiểu chỉnh
+    "crop": True,        # xoay thẳng + crop đúng tỉ lệ theo bố cục
+    "retouch": True,     # retouch da, mụn, răng
+    "style": None,       # kiểu màu (styles.py); None = mặc định trong cấu hình
+    "fmt": "jpg",        # định dạng xuất: "jpg" hoặc "png"
+    "size": 0,           # cạnh dài ảnh xuất (px); 0 = GIỮ NGUYÊN số pixel của ảnh
+}
+SIZES = [(0, "Giữ nguyên pixel gốc (nét nhất)"), (4000, "4000 px (vừa)"), (2560, "2560 px (nhẹ, gửi nhanh)")]
+
+
+def options(**kw):
+    """OPTIONS mặc định + phần ghi đè, đã kiểm tra hợp lệ (sai thì báo lỗi rõ ràng bằng tiếng Việt)."""
+    unknown = set(kw) - set(OPTIONS)
+    if unknown:
+        raise ValueError("Tùy chọn không hợp lệ: " + ", ".join(sorted(unknown)))
+    o = {**OPTIONS, **kw}
+    o["fmt"] = str(o["fmt"]).lower().replace("jpeg", "jpg")
+    if o["fmt"] not in ("jpg", "png"):
+        raise ValueError("Định dạng xuất phải là JPG hoặc PNG.")
+    o["size"] = int(o["size"] or 0)
+    if o["size"] and o["size"] < 500:
+        raise ValueError("Cạnh dài ảnh xuất phải từ 500 px trở lên (hoặc 0 = giữ nguyên).")
+    if o["filter"]:
+        try:
+            o["keep"] = float(str(o["keep"]).replace(",", ".").replace("%", ""))
+        except ValueError:
+            raise ValueError("Số ảnh giữ lại phải là một con số.")
+        if o["keep_unit"] not in ("%", "ảnh"):
+            raise ValueError("Đơn vị giữ lại phải là % hoặc ảnh.")
+        if o["keep"] <= 0 or (o["keep_unit"] == "%" and o["keep"] > 100):
+            raise ValueError("Tỉ lệ giữ lại phải trong khoảng 1–100%." if o["keep_unit"] == "%"
+                             else "Số ảnh giữ lại phải lớn hơn 0.")
+    else:   # không lọc: ô "giữ lại" không dùng tới -> luôn là số hợp lệ để lưu cài đặt
+        try:
+            o["keep"] = float(str(o["keep"]).replace(",", ".").replace("%", ""))
+        except ValueError:
+            o["keep"] = float(OPTIONS["keep"])
+        if o["keep_unit"] not in ("%", "ảnh"):
+            o["keep_unit"] = "%"
+    return o

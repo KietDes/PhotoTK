@@ -1,12 +1,11 @@
-"""Bước 1 — Lọc ảnh offline bằng OpenCV (không tốn phí)."""
-import os, re, csv, math
-from concurrent.futures import ProcessPoolExecutor
+"""Bước 1 — Phân tích + lọc ảnh offline bằng OpenCV/MediaPipe (không tốn phí). Điều phối cả lần chạy: pipeline.py."""
+import os, re, math
 from datetime import datetime
 import numpy as np, cv2
 from PIL import Image, ImageOps
 
-from . import ROOT, load_config
-from .tune import stats, tilt, limbs
+from .tune import stats, tilt
+from .crop import limbs, person_mask
 from .faces import detect, expression
 
 EXTS = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp")   # ảnh nhận vào (PNG: ảnh nộp online, ảnh thẻ...)
@@ -101,6 +100,7 @@ def analyze(path, work=1600):
         r["hi"] = round(float((g >= 250).mean()), 4)
         r["st"] = stats(rgb, r["faces"])
         r["hands"] = limbs(rgb, r["faces"])
+        r["pmask"] = person_mask(rgb, r["faces"])
         r["cast"] = round(math.hypot(r["st"]["a"], r["st"]["b"]), 1)
         r["angle"] = tilt(g)
         r["hash"] = _hash(g)
@@ -225,78 +225,3 @@ def _to_target(rows, ok, kept, N):
 
 def safe_name(s):
     return re.sub(r'[<>:"/\\|?*]+', "-", s).strip(" .") or "Su kien"
-
-
-def run(inp, out_root, event, date_str, progress=None, cfg=None, log=print, mode="filter", target=None, style=None,
-        stop=None):
-    """Chạy Bước 1 (lọc) + Bước 2 (chỉnh, xuất). date_str dạng dd-mm-yyyy.
-    mode: "filter" = lọc tự động theo tỉ lệ; "target" = lọc giữ đúng `target` ảnh; "all" = không lọc, chỉnh hết;
-          "retouch" = không lọc, CHỈ retouch (không chỉnh màu, không crop, không xoay).
-    stop: hàm trả True khi người dùng bấm DỪNG -> dừng sau ảnh đang làm, vẫn ghi báo cáo phần đã xong.
-    Trả về (thư mục xuất, file báo cáo, thống kê)."""
-    cfg = dict(cfg or load_config())
-    from .styles import get
-    if style:
-        cfg["style"] = style
-    cfg.update(get(cfg.get("style"))["filter"])     # ngưỡng lọc riêng theo kiểu (vd. buổi tối nới mờ/tối)
-    progress = progress or (lambda i, n, msg: None)
-    stop = stop or (lambda: False)
-    names = [f for f in os.listdir(inp) if os.path.isfile(os.path.join(inp, f))]
-    files = sorted(os.path.join(inp, f) for f in names if f.lower().endswith(EXTS))
-    n = len(files)
-    if not n:
-        raise ValueError("Không tìm thấy ảnh (JPG/PNG/TIFF/WebP) trong thư mục đầu vào.")
-    from collections import Counter
-    kinds = Counter(os.path.splitext(f)[1].lower().lstrip(".").replace("jpeg", "jpg").upper() for f in files)
-    skip = [f for f in names if not f.lower().endswith(EXTS) and not f.lower().endswith((".ini", ".db"))]
-    log(f"Tìm thấy {n} ảnh (" + ", ".join(f"{v} {k}" for k, v in kinds.most_common()) + ")"
-        + (f"; bỏ qua {len(skip)} file không phải ảnh: {', '.join(skip[:5])}{'…' if len(skip) > 5 else ''}" if skip else "")
-        + (f". Thư mục con không được đọc: {sum(os.path.isdir(os.path.join(inp, f)) for f in os.listdir(inp))}."
-           if any(os.path.isdir(os.path.join(inp, f)) for f in os.listdir(inp)) else "."))
-
-    rows = []
-    workers = max(1, (os.cpu_count() or 2) - 1)
-    with ProcessPoolExecutor(workers) as ex:
-        for i, r in enumerate(ex.map(analyze, files, [cfg["work_size"]] * n, chunksize=2), 1):
-            rows.append(r)
-            progress(i, n, "Phân tích " + r["file"])
-            if stop():
-                ex.shutdown(wait=False, cancel_futures=True)
-                raise Stopped("Đã dừng khi đang phân tích ảnh (chưa chỉnh ảnh nào).")
-    cfg["retouch_only"] = mode == "retouch"
-    if mode in ("all", "retouch"):
-        why = "chế độ chỉ retouch" if mode == "retouch" else "chế độ chỉnh hết"
-        for r in rows:
-            r["status"], r["reason"] = ("LOẠI", "lỗi đọc file: " + r["err"]) if "err" in r else ("GIỮ", why)
-    else:
-        select(rows, cfg, target if mode == "target" else None)
-    log(f"Giữ {sum(r['status'].startswith('GIỮ') for r in rows)}/{n} ảnh để chỉnh.")
-
-    folder = f"{date_str}_{safe_name(event)}"
-    dest = os.path.join(out_root, folder)
-    os.makedirs(dest, exist_ok=True)
-    kept = [r for r in rows if r["status"].startswith("GIỮ")]
-    from .edit import edit_all
-    done = edit_all(kept, dest, cfg, progress, log, stop)
-
-    rep_dir = os.path.join(ROOT, "reports")
-    os.makedirs(rep_dir, exist_ok=True)
-    rep = os.path.join(rep_dir, folder + ".csv")
-    old = sorted((os.path.join(rep_dir, f) for f in os.listdir(rep_dir) if f.endswith(".csv")), key=os.path.getmtime)
-    for f in old[:max(0, len(old) - cfg["keep_reports"] + 1)]:   # chỉ giữ vài báo cáo gần nhất
-        os.remove(f)
-    cols = ["file", "status", "reason", "score", "sharp_rel", "obstruct", "nclear", "nfaces", "blink_main", "closed_ratio", "smile", "head_cut", "L", "hi", "cast", "ratio", "angle_fix", "out_kb", "acr"]
-    with open(rep, "w", newline="", encoding="utf-8-sig") as f:
-        w = csv.DictWriter(f, cols, extrasaction="ignore")
-        w.writeheader()
-        w.writerows(sorted(rows, key=lambda r: r["file"]))
-    stats = {"total": n, "kept": len(kept), "rescued": sum(r["status"] == "GIỮ (cứu)" for r in rows),
-             "done": done, "stopped": done < len(kept) and stop()}
-    return dest, rep, stats
-
-
-if __name__ == "__main__":  # python -m phototk.filter IN OUT "Tên" [dd-mm-yyyy]
-    import sys
-    a = sys.argv[1:]
-    d = a[3] if len(a) > 3 else datetime.now().strftime("%d-%m-%Y")
-    print(run(a[0], a[1], a[2], d, lambda i, n, m: print(f"\r{i}/{n}", end="")))

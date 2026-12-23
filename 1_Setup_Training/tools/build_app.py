@@ -1,7 +1,6 @@
 """SETUP / BUILD: học gu màu + đóng gói PhotoTK thành bộ cài.
-Kết quả trong TKUP_Photo_Share/:
-  PhotoTK_Setup_vX.Y.Z.zip   — bộ cài đầy đủ (giải nén, bấm "Cai dat PhotoTK.bat")
-  PhotoTK_update_vX.Y.Z.zip  — gói cập nhật nhỏ (đưa lên GitHub Release để máy người dùng tự cập nhật)
+Kết quả: TKUP_Photo_Share/PhotoTK_Setup_vX.Y.Z.zip — bộ cài đầy đủ (giải nén, bấm "Cai dat PhotoTK.bat")
+          + version.json (trong git) để app trên các máy biết có bản mới và tự cập nhật từ tag vX.Y.Z trên GitHub.
 Bản dựng tạm nằm ở %LOCALAPPDATA%\\PhotoTK_build (ngoài Google Drive). Chạy: SETUP.bat  (--full: làm lại runtime)."""
 import os, sys, shutil, subprocess, json, zipfile, tempfile
 
@@ -15,20 +14,68 @@ SKIP = {"site-packages", "test", "tests", "idlelib", "ensurepip", "lib2to3", "tu
 INSTALL_BAT = r"""@echo off
 chcp 65001 >nul
 title Cai dat PhotoTK
+setlocal
 set "SRC=%~dp0PhotoTK"
 set "DST=%USERPROFILE%\PhotoTK"
 echo ============================================
 echo   CAI DAT PhotoTK v{ver}
 echo   Thu muc cai: %DST%
 echo ============================================
-taskkill /f /fi "WINDOWTITLE eq PhotoTK*" >nul 2>&1
-robocopy "%SRC%" "%DST%" /E /NFL /NDL /NJH /NJS /NP >nul
-if %errorlevel% geq 8 (echo [LOI] Khong chep duoc file. & pause & exit /b 1)
+if not exist "%SRC%\runtime\python.exe" (
+  echo.
+  echo [LOI] Khong thay thu muc "PhotoTK" ben canh file nay.
+  echo       Ban dang chay file tu BEN TRONG file zip. Hay:
+  echo       1. Chuot phai vao file PhotoTK_Setup zip, chon "Extract All..." ^(Giai nen tat ca^)
+  echo       2. Mo thu muc vua giai nen, bam dup lai "Cai dat PhotoTK.bat"
+  echo.
+  pause & exit /b 1
+)
+:waitclose
+tasklist /fi "WINDOWTITLE eq PhotoTK v*" 2>nul | find /i "pythonw" >nul
+if not errorlevel 1 (
+  echo.
+  echo [!] PhotoTK dang mo. Hay DONG cua so PhotoTK ^(cho no chay xong neu dang chinh anh^),
+  echo     roi bam phim bat ky de cai tiep...
+  pause >nul
+  goto waitclose
+)
+echo [1/4] Chep chuong trinh ^(ban cu duoc thay hoan toan, cai dat va feedback cua ban duoc giu^)...
+robocopy "%SRC%\runtime" "%DST%\runtime" /MIR /NFL /NDL /NJH /NJS /NP /R:2 /W:2 >nul
+if %errorlevel% geq 8 goto copyfail
+robocopy "%SRC%\app" "%DST%\app" /MIR /NFL /NDL /NJH /NJS /NP /R:2 /W:2 >nul
+if %errorlevel% geq 8 goto copyfail
+robocopy "%SRC%\models" "%DST%\models" /MIR /NFL /NDL /NJH /NJS /NP /R:2 /W:2 >nul
+if %errorlevel% geq 8 goto copyfail
+if exist "%DST%\config.json" (
+  robocopy "%SRC%" "%DST%" /XF config.json /NFL /NDL /NJH /NJS /NP /R:2 /W:2 >nul
+) else (
+  robocopy "%SRC%" "%DST%" /NFL /NDL /NJH /NJS /NP /R:2 /W:2 >nul
+)
+if %errorlevel% geq 8 goto copyfail
+echo [2/4] Go nhan "tai tu Internet" de Windows khong chan...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-ChildItem -LiteralPath (Join-Path $env:USERPROFILE 'PhotoTK') -Recurse -File | Unblock-File" >nul 2>&1
+echo [3/4] Kiem tra chuong trinh chay duoc...
+cd /d "%DST%\app"
+"%DST%\runtime\python.exe" -E -s -X utf8 -c "import phototk, cv2, numpy, PIL.Image, comtypes, mediapipe; print('      OK - PhotoTK v' + phototk.VERSION)"
+if errorlevel 1 (
+  echo.
+  echo [LOI] Chuong trinh khong chay duoc tren may nay. Chup man hinh nay gui cho nguoi phu trach.
+  pause & exit /b 1
+)
+echo [4/4] Tao loi tat, kiem tra Photoshop va Google Drive...
 "%DST%\runtime\python.exe" -E -s -X utf8 "%DST%\app\phototk\install.py"
 echo.
-echo Cai dat xong. Mo PhotoTK tu Desktop hoac Start Menu.
+echo ============================================
+echo   CAI DAT XONG. Mo PhotoTK tu Desktop hoac Start Menu.
+echo   Lan sau co ban moi: app tu bao va tu cap nhat.
+echo ============================================
 start "" /d "%DST%\app" "%DST%\runtime\pythonw.exe" -E -s -m phototk
 pause
+exit /b 0
+:copyfail
+echo.
+echo [LOI] Khong chep duoc file ^(o dia day, hoac PhotoTK/thu muc dang bi mo^). Dong PhotoTK roi chay lai.
+pause & exit /b 1
 """
 
 UNINSTALL_BAT = r"""@echo off
@@ -115,24 +162,39 @@ def main():
     with zipfile.ZipFile(setup, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         zipdir(zf, STAGE, "PhotoTK")
         zf.writestr("Cai dat PhotoTK.bat", INSTALL_BAT.replace("{ver}", VERSION).replace("\n", "\r\n"))
-    upd = os.path.join(OUT, f"PhotoTK_update_v{VERSION}.zip")
-    with zipfile.ZipFile(upd, "w", zipfile.ZIP_DEFLATED) as zf:
-        zipdir(zf, os.path.join(STAGE, "app"), "app")
-        zipdir(zf, os.path.join(STAGE, "models"), "models")
-        zf.write(os.path.join(STAGE, "style.json"), "style.json")
-        zf.write(os.path.join(HERE, "requirements.txt"), "requirements.txt")
     with open(os.path.join(OUT, "HUONG_DAN.txt"), "w", encoding="utf-8-sig", newline="\r\n") as f:
         f.write(f"PhotoTK v{VERSION}\n\n"
-                f"CÀI ĐẶT (máy mới):\n"
-                f"1. Giải nén PhotoTK_Setup_v{VERSION}.zip (chuột phải > Extract All).\n"
-                f"2. Bấm đúp 'Cai dat PhotoTK.bat'. App được cài vào thư mục người dùng\\PhotoTK,\n"
-                f"   có lối tắt PhotoTK trên Desktop và Start Menu. Không cần quyền Admin, không cần cài Python.\n"
-                f"3. Máy cần Adobe Photoshop 2022+ và Google Drive for Desktop.\n"
-                f"4. Lần đầu: tab 'Google Drive & Gmail' -> Kết nối Google.\n\n"
-                f"CẬP NHẬT: khi chủ dự án phát hành bản mới, app hiện nút 'Cập nhật' ở góc phải -> bấm là xong.\n"
+                f"CÀI ĐẶT (máy mới hoặc cài đè bản cũ):\n"
+                f"1. Tải file PhotoTK_Setup_v{VERSION}.zip về máy.\n"
+                f"2. Chuột phải vào file zip > Extract All (Giải nén tất cả).\n"
+                f"3. Mở thư mục vừa giải nén, bấm đúp 'Cai dat PhotoTK.bat'.\n"
+                f"   (Windows hỏi 'Windows protected your PC' thì bấm More info > Run anyway.)\n"
+                f"   App được cài vào thư mục người dùng\\PhotoTK, có lối tắt PhotoTK trên Desktop và Start Menu.\n"
+                f"   Không cần quyền Admin, không cần cài Python. Cài đè giữ nguyên cài đặt cũ của bạn.\n"
+                f"4. Máy cần Adobe Photoshop 2022 trở lên (để cân bằng màu). Muốn tự gửi link + mail thì cần\n"
+                f"   Google Drive for Desktop và kết nối Google trong tab 'Google Drive & Gmail'.\n\n"
+                f"CẬP NHẬT: khi có bản mới, app tự hiện thông báo lúc mở — bấm 'Yes' là app tự tải, tự cài, tự mở lại.\n"
+                f"(Máy đang dùng bản 1.x: cài lại 1 lần bằng bộ cài này, từ đó về sau app tự cập nhật.)\n\n"
                 f"GỠ CÀI ĐẶT: thư mục PhotoTK > 'Go cai dat PhotoTK.bat'.\n")
+    # version.json (nằm trong git): app trên các máy đọc file này trên GitHub để biết có bản mới
+    vj = os.path.join(HERE, "version.json")
+    old = {}
+    try:
+        old = json.load(open(vj, encoding="utf-8"))
+    except Exception:
+        pass
+    notes = ""
+    for line in open(os.path.join(HERE, "CHANGELOG.md"), encoding="utf-8"):
+        if line.startswith(f"## v{VERSION}"):
+            notes = line[3:].strip()
+            break
+    from datetime import date
+    with open(vj, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"version": VERSION, "date": date.today().strftime("%d-%m-%Y"), "notes": notes,
+                   "setup_url": old.get("setup_url", "")}, f, ensure_ascii=False, indent=2)
+        f.write("\n")
     # Dọn bản cũ (chỉ giữ bộ cài + gói cập nhật mới nhất). File đang bị app cũ dùng thì bỏ qua.
-    keep = {os.path.basename(setup), os.path.basename(upd), "HUONG_DAN.txt"}
+    keep = {os.path.basename(setup), "HUONG_DAN.txt", "desktop.ini"}
     locked = []
     for n in os.listdir(OUT):
         if n in keep:
@@ -145,7 +207,7 @@ def main():
     if locked:
         print("Chưa dọn được (app cũ đang mở?):", ", ".join(locked), "-> đóng app rồi chạy lại SETUP để dọn.")
     mb = lambda p: round(os.path.getsize(p) / 2**20, 1)
-    print(f"Xong PhotoTK v{VERSION}: {setup} ({mb(setup)} MB), {upd} ({mb(upd)} MB)")
+    print(f"Xong PhotoTK v{VERSION}: {setup} ({mb(setup)} MB). Phát hành: commit + tag v{VERSION} + push.")
 
 
 if __name__ == "__main__":

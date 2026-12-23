@@ -1,25 +1,22 @@
-"""Bước 2 — Chỉnh ảnh (Photoshop) + crop tỉ lệ + xuất JPG nhẹ mà nét."""
-import os, tempfile
+"""Bước 2 — Chỉnh và xuất từng ảnh theo các MODULE người dùng tích chọn (độc lập nhau):
+  color   : cân bằng sáng + cân trắng (Photoshop Camera Raw) -> đo lại, bù phần lệch -> lớp màu của kiểu chỉnh
+  crop    : xoay thẳng + crop đúng tỉ lệ theo bố cục (không bao giờ kéo dãn)
+  retouch : mụn, da, răng (giữ vân da)
+Xuất JPG hoặc PNG, mặc định GIỮ NGUYÊN số pixel của ảnh (không thu nhỏ), mã hóa đúng 1 lần."""
+import os, time, shutil, tempfile
 from PIL import Image, ImageOps
 
 import numpy as np, cv2
-from .tune import load_style, params, crop_box, harmonize
+from .tune import load_style, params, harmonize, finish
+from .crop import crop_box, pixel_rect, out_size, RATIOS, FULL
 from .retouch import retouch
 
-
-def save_jpg(img, dst, quality, long_edge=None):
-    """Lưu JPEG progressive, tối ưu dung lượng, giữ hồ sơ màu sRGB."""
-    icc = img.info.get("icc_profile")
-    img = img.convert("RGB")
-    if long_edge and max(img.size) > long_edge:
-        img.thumbnail((long_edge, long_edge), Image.LANCZOS)
-    # 4:4:4 = không giảm độ phân giải màu -> viền áo xanh/vàng, chữ, mắt không bị nhòe
-    img.save(dst, "JPEG", quality=quality, optimize=True, progressive=True, subsampling="4:4:4", icc_profile=icc)
+Image.MAX_IMAGE_PIXELS = 250_000_000      # ảnh 60-100MP là bình thường với máy ảnh mới
 
 
 def sharpen(rgb, amount=0.45, sigma=0.9, thr=2.0):
-    """Làm nét đầu ra (sau khi thu nhỏ + retouch) chỉ trên độ sáng; bỏ qua chênh lệch rất nhỏ (nhiễu, vân da mịn)
-    -> ảnh trong, không "out nét", không sinh hạt hay viền màu."""
+    """Làm nét SAU KHI THU NHỎ, chỉ trên độ sáng; bỏ qua chênh lệch rất nhỏ (nhiễu, vân da mịn)
+    -> ảnh trong, không sinh hạt hay viền màu. Ảnh giữ nguyên pixel thì không cần bước này."""
     lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
     L = lab[..., 0]
     d = L - cv2.GaussianBlur(L, (0, 0), sigma)
@@ -29,102 +26,237 @@ def sharpen(rgb, amount=0.45, sigma=0.9, thr=2.0):
 
 
 def film(rgb, F, seed=0):
-    """Hậu kỳ màu film: nâng điểm đen (đen bạc), vùng sáng mềm, giảm bão hòa, split toning
-    (bóng đổ xanh ngọc, vùng sáng cam nhẹ), hạt film mịn theo độ sáng."""
-    lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
-    L = lab[..., 0] / 255
-    L = F["fade"] + L * (1 - F["fade"] - F["soft_hi"])
-    t = np.clip(L, 0, 1)
-    sh, hi = (1 - t) ** 2, t ** 2
-    a, b = (lab[..., 1] - 128) * F["sat"], (lab[..., 2] - 128) * F["sat"]
-    a += sh * F["shadow_ab"][0] + hi * F["high_ab"][0]
-    b += sh * F["shadow_ab"][1] + hi * F["high_ab"][1]
+    """Lớp màu film: nâng điểm đen (đen bạc), vùng sáng mềm, giảm bão hòa, split toning
+    (bóng đổ xanh ngọc, vùng sáng cam nhẹ), hạt film mịn theo độ sáng. Xử lý theo dải để nhẹ bộ nhớ."""
+    out = np.empty_like(rgb)
     rng = np.random.default_rng(seed)
-    g = cv2.GaussianBlur(rng.normal(0, 1, L.shape).astype(np.float32), (0, 0), 0.7)
-    L = L * 255 + g * F["grain"] * (0.4 + 0.6 * 4 * t * (1 - t))   # hạt rõ ở trung tính, ít ở đen/trắng
-    out = np.dstack([L, a + 128, b + 128])
-    return cv2.cvtColor(np.clip(out, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)
+    for y0 in range(0, rgb.shape[0], 1024):
+        part = rgb[y0:y0 + 1024]
+        lab = cv2.cvtColor(part, cv2.COLOR_RGB2LAB).astype(np.float32)
+        L = lab[..., 0] / 255
+        L = F["fade"] + L * (1 - F["fade"] - F["soft_hi"])
+        t = np.clip(L, 0, 1)
+        sh, hi = (1 - t) ** 2, t ** 2
+        a, b = (lab[..., 1] - 128) * F["sat"], (lab[..., 2] - 128) * F["sat"]
+        a += sh * F["shadow_ab"][0] + hi * F["high_ab"][0]
+        b += sh * F["shadow_ab"][1] + hi * F["high_ab"][1]
+        g = cv2.GaussianBlur(rng.normal(0, 1, L.shape).astype(np.float32), (0, 0), 0.7)
+        L = L * 255 + g * F["grain"] * (0.4 + 0.6 * 4 * t * (1 - t))   # hạt rõ ở trung tính, ít ở đen/trắng
+        out[y0:y0 + 1024] = cv2.cvtColor(np.clip(np.dstack([L, a + 128, b + 128]), 0, 255).astype(np.uint8),
+                                         cv2.COLOR_LAB2RGB)
+    return out
 
 
-def edit_all(kept, dest, cfg, progress, log, stop=None):
-    """Chỉnh và xuất các ảnh được giữ theo kiểu chỉnh cfg["style"]. Ghi kết quả vào từng dòng (ratio, acr, out)."""
+def read_meta(path):
+    """(hồ sơ màu ICC, EXIF đã đặt lại chiều xoay) của ảnh gốc để gắn vào ảnh xuất. Lỗi -> (None, None)."""
+    try:
+        with Image.open(path) as im:
+            icc = im.info.get("icc_profile")
+            ex = im.getexif()
+            if len(ex):
+                ex[0x0112] = 1                      # ảnh xuất đã xoay đúng chiều
+                return icc, ex.tobytes()
+            return icc, None
+    except Exception:
+        return None, None
+
+
+def load_rgb(path):
+    """Ảnh gốc -> mảng RGB đủ pixel (đã xoay theo EXIF, nền trong suốt ghép lên trắng)."""
+    from .filter import to_rgb
+    with Image.open(path) as im:
+        return np.asarray(to_rgb(ImageOps.exif_transpose(im)))
+
+
+def geometry(rgb, angle, box, ratio):
+    """Xoay thẳng + crop bằng Python (dùng khi không qua Photoshop). Crop là CẮT pixel, không co dãn;
+    khung đúng tỉ lệ chuẩn tuyệt đối (pixel_rect)."""
+    H, W = rgb.shape[:2]
+    k = 1.0
+    cx, cy = (box[0] + box[2]) / 2 * W, (box[1] + box[3]) / 2 * H
+    if angle:
+        M = cv2.getRotationMatrix2D((W / 2, H / 2), angle, 1.0)
+        rgb = cv2.warpAffine(rgb, M, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+        cx, cy = M[0, 0] * cx + M[0, 1] * cy + M[0, 2], M[1, 0] * cx + M[1, 1] * cy + M[1, 2]
+        t = abs(angle) * np.pi / 180
+        k = 1 / (np.cos(t) + max(W / H, H / W) * np.sin(t))       # co khung vào để không lộ góc trống sau xoay
+    bw, bh = (box[2] - box[0]) * k, (box[3] - box[1]) * k
+    nb = [cx / W - bw / 2, cy / H - bh / 2, cx / W + bw / 2, cy / H + bh / 2]
+    x, y, w, h = pixel_rect(W, H, nb, ratio)
+    if (x, y, w, h) == (0, 0, W, H):
+        return rgb
+    return np.ascontiguousarray(rgb[y:y + h, x:x + w])
+
+
+def resize(rgb, long_edge):
+    """Thu nhỏ theo MỘT hệ số (giữ đúng tỉ lệ). Trả về (ảnh, đã thu nhỏ?)."""
+    h, w = rgb.shape[:2]
+    nw, nh = out_size(w, h, long_edge)
+    if (nw, nh) == (w, h):
+        return rgb, False
+    return cv2.resize(rgb, (nw, nh), interpolation=cv2.INTER_AREA), True
+
+
+def save_image(rgb, dst, fmt, quality, icc=None, exif=None):
+    """Ghi JPG (4:4:4, progressive, tối ưu) hoặc PNG (không mất dữ liệu). File hỏng dở dang sẽ bị xóa."""
+    im = Image.fromarray(rgb)
+    kw = {"icc_profile": icc} if icc else {}
+    try:
+        for attempt in (0, 1):
+            try:
+                if exif and not attempt:
+                    kw["exif"] = exif
+                else:
+                    kw.pop("exif", None)
+                if fmt == "png":
+                    im.save(dst, "PNG", compress_level=3, **kw)
+                else:
+                    im.save(dst, "JPEG", quality=quality, optimize=True, progressive=True, subsampling=0, **kw)
+                return
+            except Exception:
+                if attempt or "exif" not in kw:        # EXIF lạ làm hỏng việc ghi -> ghi lại không kèm EXIF
+                    raise
+    except Exception:
+        try:
+            os.remove(dst)
+        except OSError:
+            pass
+        raise
+
+
+def _names(kept, fmt):
+    """Tên file xuất không trùng nhau (IMG_1.jpg và IMG_1.png cùng thư mục -> IMG_1 + IMG_1_png)."""
+    used, out = set(), []
+    for r in kept:
+        stem, ext = os.path.splitext(r["file"])
+        name = f"{stem}.{fmt}"
+        if name.lower() in used:
+            name = f"{stem}_{ext.lstrip('.').lower()}.{fmt}"
+        n = 2
+        while name.lower() in used:
+            name = f"{stem}_{n}.{fmt}"
+            n += 1
+        used.add(name.lower())
+        out.append(name)
+    return out
+
+
+def edit_all(kept, dest, cfg, opt, progress, log, wait=None):
+    """Chỉnh và xuất các ảnh được giữ. opt: color/crop/retouch (bool), fmt ("jpg"/"png"), size (0 = giữ nguyên pixel).
+    wait(): gọi giữa các ảnh — chờ khi đang Tạm dừng, trả True nếu người dùng bấm Hủy.
+    Ghi kết quả vào từng dòng (ratio, acr, out_px, out_kb, steps). Trả về số ảnh đã xuất."""
     from .styles import get
     P = get(cfg.get("style"))
-    log(f"Kiểu chỉnh: {P['label']}")
-    style = load_style()
+    wait = wait or (lambda: False)
+    color, crop, do_ret = bool(opt["color"]), bool(opt["crop"]), bool(opt["retouch"])
+    fmt, size = opt["fmt"], int(opt["size"] or 0)
+    quality = cfg["jpeg_quality"]
     tif = os.path.join(tempfile.gettempdir(), f"phototk_{os.getpid()}.tif")   # file tạm duy nhất, xóa khi xong
     ps = None
-    only = cfg.get("retouch_only")
-    if only:
-        log("Chế độ CHỈ RETOUCH: giữ nguyên màu và khung hình gốc, chỉ làm da/mụn/răng.")
-    if cfg["use_photoshop"] and not only:
-        try:
-            from .ps import Photoshop
-            ps = Photoshop()
-            log("Photoshop " + str(ps.connect()))
-        except Exception as e:
-            log(f"KHÔNG kết nối được Photoshop ({e}) -> chỉ crop/resize, không chỉnh màu.")
-            ps = None
-    for r in kept:   # thông số riêng từng ảnh, rồi đồng đều theo cảnh
-        r["acr"] = {} if only else params(r["st"], style, r.get("iso"), cfg["edit_strength"], P)
-    if not only:
-        log(f"Đồng đều màu theo {harmonize(kept)} cảnh.")
-    from .filter import to_rgb
-    stop = stop or (lambda: False)
-    used, done = set(), 0
-    for i, r in enumerate(kept, 1):
-        if stop():
+    if color:
+        log(f"Kiểu màu: {P['label']}")
+        if cfg["use_photoshop"]:
+            try:
+                from .ps import Photoshop
+                log("Đang kết nối Adobe Photoshop (lần đầu mở có thể mất 30 giây)…")
+                ps = Photoshop()
+                log("Photoshop " + str(ps.connect()) + " đã sẵn sàng.")
+            except Exception as e:
+                log(f"⚠ KHÔNG dùng được Photoshop ({e}). Vẫn cân bằng sáng/màu bằng bộ dự phòng của app "
+                    f"(kém tinh hơn Camera Raw) — nên mở Photoshop rồi chạy lại.")
+                ps = None
+        style = load_style()
+        for r in kept:   # thông số riêng từng ảnh, rồi đồng đều theo cảnh
+            r["acr"] = params(r["st"], style, r.get("iso"), cfg["edit_strength"], P)
+        log(f"Đã tính thông số cho {len(kept)} ảnh, đồng đều theo {harmonize(kept)} cảnh (ảnh cùng cảnh dùng chung cân trắng).")
+    else:
+        for r in kept:
+            r["acr"] = {}
+    plan = [n for n, on in (("cân bằng sáng + màu", color), ("crop bố cục", crop), ("retouch da", do_ret)) if on]
+    log(f"Việc làm trên mỗi ảnh: {', '.join(plan) or 'chỉ chép ảnh đã lọc'} → xuất {fmt.upper()}, "
+        + ("giữ nguyên số pixel." if not size else f"cạnh dài tối đa {size}px."))
+    names = _names(kept, fmt)
+    done, total, t_all = 0, len(kept), time.time()
+    for i, (r, name) in enumerate(zip(kept, names), 1):
+        if wait():
             for x in kept[i - 1:]:
-                x["reason"] = (x.get("reason", "") + " | CHƯA CHỈNH (đã bấm Dừng)").strip(" |")
-            log(f"Đã dừng theo yêu cầu: chỉnh xong {done}/{len(kept)} ảnh.")
+                x["reason"] = (x.get("reason", "") + " | CHƯA CHỈNH (đã bấm Hủy)").strip(" |")
+            log(f"■ Đã hủy theo yêu cầu: xuất xong {done}/{total} ảnh, các ảnh đã xong vẫn được giữ.")
             break
-        stem = os.path.splitext(r["file"])[0]
-        name = stem + ".jpg"
-        if name.lower() in used:       # vd. IMG_1.jpg và IMG_1.png cùng thư mục -> không ghi đè nhau
-            name = f"{stem}_{os.path.splitext(r['file'])[1].lstrip('.').lower()}.jpg"
-        used.add(name.lower())
+        t0 = time.time()
         out = os.path.join(dest, name)
-        ratio, box = crop_box(r["W"], r["H"], r["faces"], hands=r.get("hands", ()))
-        acr = r["acr"]
-        r.update(ratio=ratio, angle_fix=r["angle"])
+        steps = []
+        progress(i - 1, total, f"Đang chỉnh {r['file']}")
         try:
-            if only:
-                with Image.open(r["path"]) as im:
-                    icc = im.info.get("icc_profile")
-                    im = to_rgb(ImageOps.exif_transpose(im))
-                    if max(im.size) > cfg["long_edge"]:
-                        im.thumbnail((cfg["long_edge"], cfg["long_edge"]), Image.LANCZOS)
-                    rgb = retouch(np.asarray(im), P["smooth"] * cfg["skin_smooth"] / 0.65, 0.0)
-                    im2 = Image.fromarray(sharpen(rgb, 0.35))
-                    im2.info["icc_profile"] = icc
-                    save_jpg(im2, out, cfg["jpeg_quality"])
+            ext = os.path.splitext(r["file"])[1].lower().lstrip(".").replace("jpeg", "jpg")
+            if not (color or crop or do_ret) and not size and ext == fmt:
+                shutil.copy2(r["path"], out)                # chỉ lọc: chép nguyên file gốc, không nén lại
+                steps.append("chép nguyên bản")
                 r.update(ratio="gốc", angle_fix=0)
-            elif ps:
-                ps.edit(os.path.abspath(r["path"]), tif, r["angle"], box, acr, cfg["long_edge"])
-                with Image.open(tif) as im:
-                    icc = im.info.get("icc_profile")
-                    rgb = retouch(np.asarray(im.convert("RGB")), P["smooth"] * cfg["skin_smooth"] / 0.65,
-                                  P["tone"] * cfg["skin_tone"] / 0.85, P["skin"], P["max_dl"], P["max_db"])
-                    rgb = sharpen(rgb)
-                    if P["film"]:
-                        rgb = film(rgb, P["film"], i)
-                    im2 = Image.fromarray(rgb)
-                    im2.info["icc_profile"] = icc
-                    save_jpg(im2, out, cfg["jpeg_quality"])
             else:
-                with Image.open(r["path"]) as im:
-                    im = to_rgb(ImageOps.exif_transpose(im))
-                    w, h = im.size
-                    im = im.crop((int(box[0] * w), int(box[1] * h), int(box[2] * w), int(box[3] * h)))
-                    save_jpg(im, out, cfg["jpeg_quality"], cfg["long_edge"])
-            r["out_kb"] = round(os.path.getsize(out) / 1024)
+                if crop:
+                    ratio, box = crop_box(r["W"], r["H"], r["faces"], hands=r.get("hands", ()), pmask=r.get("pmask"))
+                    angle = r["angle"]
+                else:
+                    ratio, box, angle = "gốc", list(FULL), 0
+                r.update(ratio=ratio, angle_fix=angle)
+                icc, exif = read_meta(r["path"])
+                resized = False
+                if color and ps:
+                    a = r["acr"]
+                    ps.edit(os.path.abspath(r["path"]), tif, angle, box if crop else None, a, size, RATIOS.get(ratio))
+                    with Image.open(tif) as im:
+                        icc = im.info.get("icc_profile") or icc
+                        rgb = np.asarray(im.convert("RGB"))
+                    resized = bool(size) and max(rgb.shape[:2]) == size      # Photoshop đã thu nhỏ về đúng cạnh dài
+                    steps.append(f"Photoshop: sáng {a['Ex12']:+.2f}EV, vùng sáng {a['Hi12']}, vùng tối +{a['Sh12']}, "
+                                 f"nhiệt độ {a['Temp']:+d}, tint {a['Tint']:+d}")
+                else:
+                    rgb = load_rgb(r["path"])
+                    if crop:
+                        rgb = geometry(rgb, angle, box, ratio)
+                    rgb, resized = resize(rgb, size)
+                    if not (color or crop or do_ret):
+                        steps.append(f"đổi sang {fmt.upper()}" + (f", thu về {size}px" if resized else ""))
+                if crop:
+                    steps.append(f"crop {ratio}" + (f", xoay {angle:+.1f}°" if angle else ""))
+                if color:
+                    rgb, b = finish(rgb, P, cap=10.0 if ps else 16.0, wb_cap=3.0 if ps else 6.0)
+                    r["bal"] = b
+                    what = "sáng mặt" if b["key"] == "Lface" else "sáng chung"
+                    steps.append(f"cân bằng: {what} {b['before']:.0f}→{b['after']:.0f} (đích {b['goal']:.0f})")
+                if do_ret:
+                    if color:
+                        rgb, nf = retouch(rgb, P["smooth"] * cfg["skin_smooth"] / 0.65, P["tone"] * cfg["skin_tone"] / 0.85,
+                                          P["skin"], P["max_dl"], P["max_db"])
+                    else:                                    # không chỉnh màu: chỉ làm sạch da, GIỮ nguyên tông
+                        rgb, nf = retouch(rgb, P["smooth"] * cfg["skin_smooth"] / 0.65, 0.0)
+                    steps.append(f"retouch {nf} mặt" if nf else "retouch: không có mặt đủ lớn")
+                if resized:
+                    rgb = sharpen(rgb)
+                if color and P["film"]:
+                    rgb = film(rgb, P["film"], i)
+                    steps.append("lớp màu film")
+                save_image(rgb, out, fmt, quality, icc, exif)
+                r["out_px"] = f"{rgb.shape[1]}x{rgb.shape[0]}"
+                del rgb
+            kb = os.path.getsize(out) / 1024
+            r["out_kb"] = round(kb)
+            r["out_name"] = name
             done += 1
+            size_txt = f"{kb / 1024:.1f}MB" if kb >= 1024 else f"{kb:.0f}KB"
+            log(f"[{i}/{total}] {r['file']}: " + " → ".join(steps) + f" → lưu {name} {r.get('out_px', '')} {size_txt} "
+                f"({time.time() - t0:.1f}s)")
         except Exception as e:
             r["reason"] = (r.get("reason", "") + f" | LỖI CHỈNH: {e}").strip(" |")
-            log(f"Lỗi {r['file']}: {e}")
-        progress(i, len(kept), f"Chỉnh {r['file']}")
+            log(f"[{i}/{total}] ✖ {r['file']}: LỖI — {e} (bỏ qua ảnh này, làm tiếp)")
+        r["steps"] = " > ".join(steps)
+        progress(i, total, f"Đã chỉnh {r['file']}")
     try:
         os.remove(tif)
     except OSError:
         pass
+    if done:
+        log(f"Chỉnh xong {done}/{total} ảnh trong {time.time() - t_all:.0f} giây "
+            f"(trung bình {(time.time() - t_all) / max(done, 1):.1f}s/ảnh).")
     return done

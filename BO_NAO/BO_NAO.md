@@ -3,7 +3,7 @@
 > File này là trí nhớ chính của dự án. Mở phiên mới (máy nào cũng được): AI đọc file này **trước tiên**.
 > Có quy tắc mới / chủ dự án duyệt điều gì / đổi công cụ / tiến độ thay đổi → ghi **ngay** vào đây.
 > Cuối phiên hoặc khi chủ dự án nói "Cập nhật bộ não": sửa file này rồi chạy `python BO_NAO/sao_luu_bo_nao.py`.
-> Cập nhật lần cuối: 21-12-2026 (v1.2.1 nhận PNG + nút Dừng; v1.2.0 crop/màu/nét/răng + chỉ retouch; chờ chủ dự án duyệt + GitHub Release + Google OAuth).
+> Cập nhật lần cuối: 23-12-2026 (v2.0.0: module tích chọn, cân bằng khép kín, giữ nguyên pixel, JPG/PNG, tự cập nhật qua version.json + tag; chờ chủ dự án duyệt ảnh + Google OAuth).
 
 ---
 
@@ -30,14 +30,19 @@ Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls
 ## 3. Quy tắc bắt buộc (chủ dự án đã chốt)
 - **Không dùng AI/dịch vụ trả phí.** Mọi phân tích chạy offline, miễn phí.
 - Chỉnh ảnh bằng **Photoshop** (máy chủ dự án: Photoshop 2022 v23.5.1).
-- **Chỉ xuất JPG**, nét mà nhẹ (cạnh dài 2560, chất lượng 88, 4:4:4, progressive, sRGB, làm nét đầu ra). Chủ dự án chê ảnh mờ ở q84 4:2:0 (19-12).
-- Tỉ lệ crop: 16:9, 9:16, 3:4, 4:3; crop theo bố cục (1/3, đối xứng, đường dẫn, toàn/trung/cận). **Không cắt đầu, không dư, không thiếu.**
+- **Xuất JPG hoặc PNG (chọn trên app), mặc định GIỮ NGUYÊN số pixel** (chủ dự án 23-12: "giữ nguyên chất lượng, pixel", chê bản 2560px mờ bệt). JPEG q93 4:4:4, progressive, giữ ICC + EXIF, mã hóa 1 lần. Có lựa chọn 4000/2560px khi cần nhẹ.
+- Tỉ lệ crop: 16:9, 9:16, 3:4, 4:3; crop theo bố cục (1/3, đối xứng, đường dẫn, toàn/trung/cận). **Không cắt đầu, không dư, không thiếu.** (v2.0: ảnh không crop nổi mà không cắt người thì giữ khung gốc 3:2 của máy.)
 - Da: mịn vừa phải (không bệt, không biến dạng, giữ chi tiết quanh mặt), **trắng hồng nhưng không lố**, histogram tổng thể chuẩn. Chấp nhận chậm hơn để đẹp hơn.
 - **Tone trắng hồng chuẩn = 4 ảnh mẫu chủ dự án gửi 18-12** (chân dung studio): da L*≈80, a*≈14, b*≈2–5, nền vẫn giữ tương phản (tóc, mắt đậm). Áp cho cả mặt + cổ + tay.
 - **"Chậm mà chắc"**: ưu tiên chất lượng hơn tốc độ. Lỗi không được có: méo (nghiêng), cháy, trắng bệch, người đi ngang/vật che, không bố cục, ám vàng, ám xanh (sai nhiệt độ màu); các ảnh cùng cảnh phải đều màu.
 - **Không phải lúc nào cũng trắng hồng**: 6 kiểu chỉnh chọn trên app (`styles.py`): sự kiện không flash (mặc định, tự nhiên), có flash, buổi tối, studio, film, beauty (= trắng hồng theo ảnh mẫu).
 - Sửa lỗi trong cùng version khi chủ dự án yêu cầu "không phát sinh version".
-- **4 chế độ chạy**: Lọc tự động (30–45%) / **Lọc + chỉnh đủ N ảnh** / **Chỉnh hết không lọc** / **Chỉ retouch da** (không màu, không crop, không lọc).
+- **Mỗi tính năng là 1 module tích chọn** (23-12, thay 4 chế độ trùng lặp): ☑ Lọc (chủ dự án TỰ NHẬP giữ bao nhiêu % hoặc số ảnh) ☑ Cân bằng sáng + màu ☑ Crop ☑ Retouch; chọn lớp màu; JPG/PNG; kích thước.
+- **Cân bằng hình ảnh trước, lớp màu sau** (23-12): cả lô phải ĐỀU sáng ("không phải cái sáng cái tối") — cân sáng theo mặt chủ thể, đo lại sau khi chỉnh, rồi mới phủ lớp màu.
+- **KHÔNG BAO GIỜ kéo dãn/bóp ảnh**; crop đúng tỉ lệ, có bố cục, không "crop lụi", không cắt đầu cắt đuôi (23-12).
+- **Tối đa 5000 ảnh mỗi lần chạy.** Có **Tạm dừng / Hủy**. **Nhật ký từng bước** chạy từng dòng dưới thanh tiến độ.
+- **Làm chắc chắn, không tạm bợ**; cần CHÍNH XÁC, DỄ DÙNG, HIỆU QUẢ. Chủ động lên mạng tham khảo cách làm chuẩn.
+- **SAU MỖI PHIÊN CÓ THAY ĐỔI (không cần hỏi lại)**: (1) lưu bộ não; (2) cài bản mới lên máy chủ dự án, xóa bản cũ; (3) cập nhật thư mục gửi đi `TKUP_Photo_Share` + commit/tag/push để các máy khác được báo có bản mới và tự cập nhật.
 - Mọi sửa đổi chất lượng áp cho TẤT CẢ kiểu chỉnh. Luôn trắng răng vừa phải (không vàng, không giả). Mặt lệch tone do đèn -> cân đều.
 - Crop: người vừa khung, không thừa khoảng trên đầu, không cắt người (thân, tay) ở bất kỳ mép nào.
 - Thư mục xuất do chủ dự án tự chọn (trong Google Drive); tool chỉ lấy link Drive, không upload.
@@ -46,7 +51,7 @@ Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls
 - **Không sửa/xóa ảnh gốc.** Ảnh lỗi không được làm dừng cả lô.
 - 1 thư mục dự án tổng (lưu máy + đẩy GitHub) gồm: `1_Setup_Training` (mã, dữ liệu học, build) và `TKUP_Photo_Share` (mọi thứ để chia sẻ cho người khác: bộ cài + gói cập nhật + hướng dẫn). Cái gì không liên quan thì xóa.
 - Đóng gói: bộ cài 1 file, máy khác tải về bấm là cài; cập nhật từ xa (chủ phát hành, người khác chỉ dùng).
-- Mỗi lần "cải tiến": đọc feedback → sửa → đánh dấu done → tăng VERSION → CHANGELOG + bộ não → build → commit, tag `vX.Y.Z`, push → GitHub Release.
+- Mỗi lần "cải tiến": đọc feedback → sửa → đánh dấu done → tăng VERSION → CHANGELOG + bộ não → build → cài lên máy → commit, tag `vX.Y.Z`, push (KHÔNG cần GitHub Release nữa).
 - **Ghi bộ não mỗi phiên/mỗi thay đổi** (file này) và chạy script sao lưu.
 - Giao diện theo nhận diện **TKUP** (logo `src/phototk/assets/logo_dark.png`; NAVY #003B8E, SKY #0A84FF, YEL #FFC928).
 - Bảo mật: không đưa `credentials.json`/`token.json`/lịch sử chat lên GitHub; Claude không nhập mật khẩu/mã xác minh thay chủ dự án.
@@ -68,6 +73,13 @@ Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls
 - **Retouch v1.1.1 (chủ dự án: "thật, sạch, đẹp, đừng mịn quá, đừng để mụn")**: tách 3 dải tần (mịn: σ≈fw/130, trung: σ≈fw/25 KHÔNG dùng mặt nạ cho lớp nền, giảm dải trung 1−0.6×smooth); mụn = (nền trung vị − L) + 0.9×(a − nền a) > 4.5, diện tích (fw/130)²..(fw/14)², bỏ vệt dài; bóng dầu giảm ≤50% dùng mặt nạ VÙNG mặt (đốm cháy trắng không mang màu da). Ảnh trắng đen: mặt nạ theo độ sáng, bỏ bước tông. YuNet sót mặt rất to -> dò lại ở 640px.
 - **v1.2.0**: Ảnh studio nền trắng (high-key, `bright_bg` > 30%): đo sáng chỉ theo mặt, Ex ≥ −0.25, Hi ≥ −20, Wh 0 — trước đó nền trắng bị coi là "cháy" -> −0.6 EV, Hi −60 -> nền xám, ảnh bệt. Tỉ lệ cơ thể theo khung mặt YuNet (h): cằm ~1, tay chắp ở eo 2.5–3.4, giữa đùi 3.8–4.3, gối ~5, chân ~6.5 (đo trên ảnh tốt nghiệp). Mảng vàng trên má do đèn nằm NGOÀI mặt nạ màu da YCrCb -> cân bằng phải dùng vùng mặt (điểm mốc), chỉ xoay hue (giữ chroma) để không mất khối.
 - **Ảnh đầu vào không chỉ có JPG**: bộ ảnh tốt nghiệp có PNG (ảnh nộp online, ~1100×1400, có cái nền trong suốt RGBA). v1.2.1 nhận JPG/PNG/TIFF/WebP, ghép nền trong suốt lên trắng (`filter.to_rgb`, JSX flatten khi không phải background layer). Luôn log số ảnh tìm thấy theo loại + file bị bỏ qua -> chủ dự án đối chiếu được.
+- **v2.0.0 — cân bằng khép kín** (`tune.finish`): sau Photoshop đo lại sáng mặt chủ thể + điểm trắng trên ảnh ĐÃ chỉnh, bù phần lệch bằng LUT: đường cong vùng trung (parabol t(1−t), giữ điểm đen/trắng) + hệ số kênh cho cân trắng; giới hạn ±10 L* (±16 khi không có Photoshop), lặp tối đa 3 lần. Đo trên 18 ảnh: bộ sự kiện sáng mặt 58–73 -> 62–66; studio vàng 58–60 -> 62–63. Ảnh nền trắng (high-key): đích = giữ sáng mặt hiện có trong khoảng Lface+6..+14 (không kéo tối).
+- **Crop phải NHẸ TAY**: bản cũ cho phép thu khung tới 45–52% -> cắt mất người quay phim, băng rôn, chân ("crop lụi"). v2.0: khung >= 80% ảnh, phạt thu khung 12×(1−s), ưu tiên tỉ lệ chuẩn gần khung gốc nhất, phạt khoảng trống trên đầu/cân giữa CHỈ khi mặt to (chân dung); người nhỏ giữa bối cảnh thì giữ bối cảnh (5W1H).
+- **Tỉ lệ tuyệt đối**: khung crop = a·k × b·k pixel nguyên (`crop.pixel_rect`, JSX `P.ra/P.rb`) -> 4:3 ra đúng 5544×4158, không còn 2560×1919.
+- **Photoshop khởi động nguội** trả `Server execution failed` (WinError -2146959355) trong 15–40 giây đầu -> bản cũ âm thầm bỏ chỉnh màu. `ps.connect` thử lại 4 lần × 8 giây.
+- Ảnh thật của chủ dự án tới **60MP (9504×6336, _DSC)**: retouch mặt to tính trên bản ~900px rồi CỘNG phần thay đổi lên pixel gốc (nhanh, giữ 100% vân da); tông da tính bản 1400px, áp theo dải 512 dòng; dò mặt trên bản <= 2560px. Tốc độ: ~8–11 giây/ảnh 26MP, ~25–60 giây/ảnh 60MP (đủ 3 module).
+- **Cập nhật từ xa không cần `gh`/Release**: `raw.githubusercontent.com/KietDes/PhotoTK/main/1_Setup_Training/version.json` + `codeload.github.com/.../zip/refs/tags/vX.Y.Z`. `git push` chạy được bằng Git Credential Manager dù `gh` chưa đăng nhập. Máy còn bản 1.x (chỉ nhìn Releases) phải cài lại 1 lần bằng bộ cài.
+- Tham khảo mạng 23-12 (SLR Lounge, DPS, Fstoppers, Capture One, Adobe): chuẩn hóa WB/phơi sáng theo nhóm ánh sáng trước rồi mới áp look; không cắt ở khớp (cổ, khuỷu, cổ tay, gối, mắt cá), cắt được ở giữa ngực/giữa đùi; không có chuẩn L* da được công bố cho ảnh (đo da mặt Hàn: L* 61–67) -> giữ đích 62 của dự án; bệt da chủ yếu do bán kính làm mịn quá lớn; giao ảnh: không thu nhỏ, chất lượng cao, sRGB.
 - Da trong data_learn_2 vốn hồng tím (a*≈23, b*≈1) → kéo b* da cao sẽ gây ám vàng.
 - Dò nhắm mắt: Haar sai nhiều → dùng MediaPipe Face Landmarker (blendshape eyeBlink); mặt bằng YuNet.
 - Retouch an toàn: mask theo 478 điểm mốc (trừ mắt, mày, môi, viền) ∩ màu da YCrCb (loại tóc mái); mặt < 60px bỏ qua.
@@ -84,13 +96,14 @@ Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls
 | Việc | Lệnh / file |
 |---|---|
 | Chạy dev | `cd 1_Setup_Training` → `python -m phototk` (PYTHONPATH=src) |
-| Lọc + chỉnh 1 thư mục (CLI) | `PYTHONPATH=src python -m phototk.filter IN OUT "Tên" [dd-mm-yyyy]` |
-| Build bộ cài + gói cập nhật | `1_Setup_Training/SETUP.bat` (= `python tools/build_app.py`, `--full` làm lại runtime) → `TKUP_Photo_Share/PhotoTK_Setup_vX.zip` + `PhotoTK_update_vX.zip` |
-| Phát hành | `gh release create vX.Y.Z TKUP_Photo_Share/PhotoTK_Setup_vX.Y.Z.zip TKUP_Photo_Share/PhotoTK_update_vX.Y.Z.zip --repo KietDes/PhotoTK` |
+| Chạy 1 thư mục (CLI) | `PYTHONPATH=src python -m phototk.pipeline IN OUT "Tên" [dd-mm-yyyy] [filter=false keep=30 color=true crop=true retouch=true fmt=jpg size=0 style=su_kien]` |
+| Đo độ đều + contact sheet | `python tools/measure.py OUT sheet.jpg IN` |
+| Build bộ cài | `1_Setup_Training/SETUP.bat` (= `python tools/build_app.py`, `--full` làm lại runtime) → `TKUP_Photo_Share/PhotoTK_Setup_vX.zip` + `1_Setup_Training/version.json` |
+| Phát hành | build → `git commit` → `git tag vX.Y.Z` → `git push origin main --tags` (app các máy tự thấy qua version.json) |
 | Cài trên máy người dùng | giải nén Setup zip → `Cai dat PhotoTK.bat`; gỡ: `Go cai dat PhotoTK.bat` |
 | Sao lưu bộ não | `python BO_NAO/sao_luu_bo_nao.py` → xuất chat ra `BO_NAO/LICH_SU_CHAT/` + chép sang `C:\BO_NAO_BACKUP\4. PhotoTK\` |
 
-Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hình), `filter` (lọc + `run`), `tune` (màu, crop bố cục, góc nghiêng), `ps` (Photoshop COM/JSX), `faces` (YuNet + MediaPipe), `retouch` (da), `edit` (bước 2), `gdrive` (Drive + Gmail), `app` (giao diện), `updater` (cập nhật từ GitHub Releases), `install` (lối tắt + kiểm tra Photoshop/Drive).
+Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hình, OPTIONS), `pipeline` (điều phối `run`, tạm dừng/hủy), `filter` (phân tích + lọc), `tune` (màu, cân bằng khép kín, góc nghiêng), `crop` (bố cục, tỉ lệ), `ps` (Photoshop COM/JSX), `faces` (YuNet + MediaPipe), `retouch` (da), `edit` (bước 2), `gdrive` (Drive + Gmail), `app` (giao diện), `updater` (cập nhật từ GitHub Releases), `install` (lối tắt + kiểm tra Photoshop/Drive).
 
 ## 6. Bảng tiến độ
 | Việc | Trạng thái |

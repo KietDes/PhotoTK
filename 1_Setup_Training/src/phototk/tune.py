@@ -212,132 +212,72 @@ def harmonize(rows, gap=180, color=18.0):
     return len(groups)
 
 
-NAMES = {4 / 3: "4x3", 16 / 9: "16x9", 3 / 4: "3x4", 9 / 16: "9x16"}
+# ---------- Cân bằng khép kín: đo lại ảnh SAU khi chỉnh, bù phần còn lệch -> các ảnh sáng/màu ĐỀU nhau ----------
+def _srgb_to_L(v):
+    lin = np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+    return np.where(lin > 0.008856, 116 * np.cbrt(lin) - 16, 903.3 * lin), lin
 
 
-def _window(A, R, cx, cy, s=1.0):
-    """Khung tỉ lệ R (cỡ s * lớn nhất) trên ảnh tỉ lệ A, căn tâm (cx, cy) chuẩn hóa, kẹp trong ảnh."""
-    w, h = (R / A, 1.0) if R < A else (1.0, A / R)
-    w, h = w * s, h * s
-    x0 = min(max(cx - w / 2, 0), 1 - w)
-    y0 = min(max(cy - h / 2, 0), 1 - h)
-    return [x0, y0, x0 + w, y0 + h]
+def _lin_to_srgb(lin):
+    lin = np.clip(lin, 0, 1)
+    return np.where(lin <= 0.0031308, lin * 12.92, 1.055 * lin ** (1 / 2.4) - 0.055)
 
 
-def _inside(box, b):
-    return box[0] <= b[0] + 1e-4 and box[1] <= b[1] + 1e-4 and b[2] <= box[2] + 1e-4 and b[3] <= box[3] + 1e-4
+def balance_lut(dL, Lref, da=0.0, db=0.0):
+    """Bảng tra 256x1x3 (uint8): đường cong vùng trung (nâng/hạ dL L* tại mức sáng Lref, GIỮ điểm đen và điểm trắng
+    -> không cháy, không bệt) + dịch cân trắng (da, db) bằng hệ số kênh màu trong ánh sáng tuyến tính."""
+    v = np.arange(256, dtype=np.float64) / 255
+    L, _ = _srgb_to_L(v)
+    t, tf = L / 100, min(max(Lref / 100, 0.25), 0.75)
+    L2 = np.clip(L + dL * (t * (1 - t)) / (tf * (1 - tf)), 0, 100)
+    lin = np.where(L2 > 8, ((L2 + 16) / 116) ** 3, L2 / 903.3)
+    g = np.ones(3)
+    if da or db:
+        px = np.array([[[65, 0, 0], [65, da, db]]], np.float32)             # Lab dạng số thực: L 0..100
+        rgb = np.clip(cv2.cvtColor(px, cv2.COLOR_LAB2RGB)[0].astype(np.float64), 0, 1)
+        g = _srgb_to_L(rgb[1])[1] / np.maximum(_srgb_to_L(rgb[0])[1], 1e-4)
+        g = g / (0.2126 * g[0] + 0.7152 * g[1] + 0.0722 * g[2])          # không đổi độ sáng
+    lut = np.stack([_lin_to_srgb(lin * k) for k in g], axis=1)
+    return np.clip(np.round(lut * 255), 0, 255).astype(np.uint8).reshape(256, 1, 3)
 
 
-def _cut(box, b):
-    """Khung cắt ngang một phần đáng kể (10–90%) của vùng b."""
-    iw = max(0, min(box[2], b[2]) - max(box[0], b[0]))
-    ih = max(0, min(box[3], b[3]) - max(box[1], b[1]))
-    area = max(1e-9, (b[2] - b[0]) * (b[3] - b[1]))
-    f = iw * ih / area
-    return 0.1 < f < 0.9
-
-
-def limbs(rgb, faces):
-    """Vùng da KHÔNG phải mặt/cổ (tay, cánh tay) dạng hộp chuẩn hóa [x0,y0,x1,y1] -> crop không cắt ngang tay.
-    faces: [x,y,w,h] chuẩn hóa."""
+def finish(rgb, P, cap=8.0, wb_cap=3.0, size=1200):
+    """Bước cân bằng cuối (sau Photoshop, trước retouch): đo lại sáng MẶT CHỦ THỂ + điểm trắng trên chính ảnh
+    đã chỉnh; còn lệch đích của kiểu chỉnh thì bù bằng đường cong vùng trung + cân trắng (có giới hạn `cap`),
+    đo lại để chắc chắn. Mọi ảnh trong lô vì thế về CÙNG một mức sáng mặt -> hết cảnh "tấm sáng tấm tối".
+    Trả về (ảnh, thông tin: L mặt trước/sau, lượng bù)."""
+    from .faces import detect
     H, W = rgb.shape[:2]
-    s = 400 / max(W, H)
-    sm = cv2.resize(rgb, (max(1, round(W * s)), max(1, round(H * s))), interpolation=cv2.INTER_AREA)
-    h, w = sm.shape[:2]
-    m = cv2.inRange(cv2.cvtColor(sm, cv2.COLOR_RGB2YCrCb), (60, 136, 80), (255, 172, 125))
-    for x, y, fw, fh in faces[:30]:          # bỏ mặt + cổ
-        cv2.rectangle(m, (int((x - 0.25 * fw) * w), int((y - 0.6 * fh) * h)),
-                      (int((x + 1.25 * fw) * w), int((y + 1.9 * fh) * h)), 0, -1)
-    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-    n, _, st, _ = cv2.connectedComponentsWithStats(m)
-    fa = max([fw * w * fh * h for x, y, fw, fh in faces[:8]] or [w * h * 0.004])
-    out = []
-    for i in range(1, n):
-        if st[i, 4] >= max(12, 0.12 * fa):
-            x0, y0, bw, bh = st[i, :4]
-            out.append([round(x0 / w, 4), round(y0 / h, 4), round((x0 + bw) / w, 4), round((y0 + bh) / h, 4)])
-    return out[:20]
-
-
-def _hcut(edge, b, lo=0.12, hi=0.88):
-    """Cạnh ngang `edge` (tọa độ y) đi xuyên qua vùng b (không phải sát mép trên/dưới)."""
-    return b[1] + lo * (b[3] - b[1]) < edge < b[1] + hi * (b[3] - b[1])
-
-
-def _vcut(edge, b, lo=0.12, hi=0.88):
-    return b[0] + lo * (b[2] - b[0]) < edge < b[0] + hi * (b[2] - b[0])
-
-
-def crop_box(W, H, faces, min_frac=0.45, hands=()):
-    """Crop theo bố cục, CHỦ THỂ VỪA KHUNG:
-    - giữ trọn đầu (kể cả mũ) mọi người, khoảng trống trên đầu 4–14% khung (không thừa trời/tường);
-    - không cắt ngang thân người ở mép trái/phải, không cắt ngang tay (hands = vùng da tay từ `limbs`);
-    - mép dưới: thấy đủ chân, hoặc cắt ở ngực / giữa đùi (không cắt ở eo-tay, gối, cổ chân);
-    - người chiếm 40–80% khung; mắt chủ thể gần đường 1/3 (ảnh đơn) hoặc nhóm cân giữa.
-    faces: [x,y,w,h] chuẩn hóa (lớn -> nhỏ). min_frac: cạnh dài khung >= tỉ lệ này của ảnh gốc."""
-    A = W / H
-    land = A >= 1
-    big = [f for f in faces if f[2] >= 0.015]
-    main = (4 / 3) if land else (3 / 4)
-    if not big:   # không có người rõ: giữ toàn cảnh, chỉ đổi tỉ lệ
-        return NAMES[main], [round(v, 4) for v in _window(A, main, 0.5, 0.5)]
-    big = [f for f in big if f[2] >= 0.45 * big[0][2]] or big[:1]      # chủ thể (bỏ người nhỏ phía xa)
-    heads = [[x - 0.4 * w, y - 1.0 * h, x + 1.4 * w, y + 1.25 * h] for x, y, w, h in big]
-    others = [[x - 0.35 * w, y - 0.6 * h, x + 1.35 * w, y + 1.2 * h] for x, y, w, h in faces[:30] if w >= 0.008]
-    bodies = [[max(0, x - 1.1 * w), y, min(1, x + 2.1 * w), min(1, y + 6.6 * h)] for x, y, w, h in big]
-    hx0, hy0 = max(0, min(b[0] for b in heads)), max(0, min(b[1] for b in heads))
-    hx1 = min(1, max(b[2] for b in heads))
-    bx0, bx1 = min(b[0] for b in bodies), max(b[2] for b in bodies)
-    by1 = min(1, max(y + 6.6 * h for x, y, w, h in big))           # chân (người đứng; h = khung mặt YuNet)
-    mx, my, mw, mh = big[0]
-    fy = float(np.median([y for x, y, w, h in big]))
-    fh = float(np.median([h for x, y, w, h in big]))
-    ex, ey = mx + mw / 2, my + 0.4 * mh
-    gx = (bx0 + bx1) / 2
-    group = len(big) >= 3
-    hands = [b for b in hands if b[1] > fy]                            # chỉ vùng da dưới mặt
-    best = None
-    for R in (4 / 3, 16 / 9, 3 / 4, 9 / 16):
-        w0, h0 = ((R / A, 1.0) if R < A else (1.0, A / R))
-        for s in (1.0, 0.93, 0.86, 0.8, 0.74, 0.68, 0.62, 0.56, 0.5):
-            if max(w0 * s * A, h0 * s) / max(A, 1) < min_frac:      # giữ đủ độ phân giải
-                continue
-            cw, ch = w0 * s, h0 * s
-            cys = [ey - ch / 3 + ch / 2] + [hy0 - hr * ch + ch / 2 for hr in (0.05, 0.09, 0.13)]
-            for ax in ((0.5,) if group else (1 / 3, 0.5, 2 / 3)):
-                cx = (gx if group else ex) - ax * cw + cw / 2
-                for cy in cys:
-                    box = _window(A, R, cx, cy, s)
-                    if not all(_inside(box, [max(0, b[0]), max(0, b[1]), min(1, b[2]), min(1, b[3])]) for b in heads):
-                        continue                                           # không bao giờ cắt đầu
-                    if any(_cut(box, o) for o in others):
-                        continue                                           # không cắt ngang đầu người khác
-                    # thân người bị mép trái/phải cắt ngang
-                    side = sum(1 for b in bodies if b[3] > box[1] and
-                               ((box[0] > 1e-3 and _vcut(box[0], b, 0.15, 0.85)) or
-                                (box[2] < 1 - 1e-3 and _vcut(box[2], b, 0.15, 0.85))))
-                    # tay bị mép dưới / mép bên cắt ngang
-                    hand = sum(1 for b in hands if (box[3] < 1 - 1e-3 and _hcut(box[3], b, -0.25, 0.9) and b[2] > box[0] and b[0] < box[2])
-                               or (box[0] > 1e-3 and _vcut(box[0], b) and b[3] > box[1] and b[1] < box[3])
-                               or (box[2] < 1 - 1e-3 and _vcut(box[2], b) and b[3] > box[1] and b[1] < box[3]))
-                    # mép dưới (đo theo chiều cao khung mặt, đo trên ảnh thật): ngực k 1.6–2.4, giữa đùi 3.6–4.4,
-                    # đủ chân >= 6.6; eo-tay (2.5–3.4), gối (~5), cổ chân (~6) thì xấu
-                    k = (box[3] - fy) / fh
-                    leg = 0.0 if box[3] >= by1 - 1e-3 or 1.6 <= k <= 2.4 or 3.6 <= k <= 4.4 else 1.0
-                    head_room = (hy0 - box[1]) / ch
-                    room = max(0, head_room - 0.14) * 8 + (max(0, 0.03 - head_room) * 10 if box[1] > 1e-3 else 0)
-                    px0, px1 = max(bx0, box[0]), min(bx1, box[2])
-                    py0, py1 = max(hy0, box[1]), min(by1, box[3])
-                    fill = max(0, px1 - px0) * max(0, py1 - py0) / ((box[2] - box[0]) * (box[3] - box[1]))
-                    lack = max(0, 0.45 - fill) + max(0, fill - 0.85)
-                    rx = ((gx if group else ex) - box[0]) / (box[2] - box[0])
-                    third = min(abs(rx - t) for t in ((0.5,) if group else (1 / 3, 0.5, 2 / 3)))
-                    orient = 0.0 if (R >= 1) == land else 0.8
-                    score = (-5.0 * side - 4.0 * hand - 3.0 * leg - 4.0 * lack - 3.0 * room - 2.0 * third
-                             - 0.6 * (1 - s) - orient - (0.4 if R in (16 / 9, 9 / 16) else 0))
-                    if best is None or score > best[0]:
-                        best = (score, R, box)
-    if best is None:   # đông người/sát mép: khung lớn nhất căn theo đầu
-        box = _window(A, main, gx, (hy0 + by1) / 2)
-        return NAMES[main], [round(v, 4) for v in box]
-    return NAMES[best[1]], [round(v, 4) for v in best[2]]
+    k = min(1.0, size / max(H, W))
+    small = cv2.resize(rgb, (max(8, round(W * k)), max(8, round(H * k))), interpolation=cv2.INTER_AREA) if k < 1 else rgb
+    h, w = small.shape[:2]
+    faces = [[x / w, y / h, fw / w, fh / h] for x, y, fw, fh, _ in detect(small)]
+    st0 = stats(small, faces)
+    hk = st0.get("bright_bg", 0) > 0.3
+    key = "Lface" if "Lface" in st0 else "Lmed"
+    if key == "Lface":
+        goal, tol = P["Lface"], 1.0
+        if hk:   # nền trắng studio: mặt sáng là chủ ý -> giữ trong khoảng sáng đẹp, không kéo tối làm nền xám
+            goal = float(min(max(st0["Lface"], P["Lface"] + 6), P["Lface"] + 14))
+    else:   # không có mặt: chỉ kéo một nửa về đích, ảnh vốn tối/sáng có chủ ý thì giữ
+        goal, tol = st0["Lmed"] + 0.5 * _soft(P["Lmed"] - st0["Lmed"], 8), 1.5
+    dead = max(1.2, 0.6 * P["wb_dead"])
+    dL, sa, sb, lut, st = 0.0, 0.0, 0.0, None, st0
+    for _ in range(3):
+        eL = goal - st[key]
+        da, db = cast(st, dead, (P["skin"][1], P["skin"][2] + 1)) if st.get("white_frac", 0) >= 0.02 else (0.0, 0.0)
+        if abs(eL) < tol and abs(da) < 0.5 and abs(db) < 0.5:
+            break
+        n_dL = float(np.clip(dL + (eL if abs(eL) >= tol else 0), -cap, cap))
+        n_sa = float(np.clip(sa - 0.8 * da * P["wb"], -wb_cap, wb_cap))
+        n_sb = float(np.clip(sb - 0.8 * db * P["wb"], -wb_cap, wb_cap))
+        if (n_dL, n_sa, n_sb) == (dL, sa, sb):
+            break                                                   # đã chạm giới hạn
+        dL, sa, sb = n_dL, n_sa, n_sb
+        lut = balance_lut(dL, st0[key], sa, sb)
+        st = stats(cv2.LUT(small, lut), faces)
+    info = {"key": key, "before": round(st0[key], 1), "after": round(st[key], 1), "goal": round(goal, 1),
+            "dL": round(dL, 1), "wb": (round(sa, 1), round(sb, 1)), "faces": len(faces)}
+    if lut is None:
+        return rgb, info
+    return cv2.LUT(rgb, lut), info

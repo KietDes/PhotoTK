@@ -141,14 +141,16 @@ def _teeth(f, pts, fw, gray):
 
 
 def retouch(rgb, smooth=0.5, tone=1.0, skin=(72, 13, 9), max_dl=4, max_db=3):
+    """Trả về (ảnh đã retouch, số mặt đã làm). Mặt quá nhỏ (< 60px) không đụng tới."""
     out = rgb.copy()
     H, W = rgb.shape[:2]
     faces_done = []
     sm = cv2.resize(rgb, (64, 64), interpolation=cv2.INTER_AREA).astype(np.int16)
     gray = np.abs(sm - sm.mean(axis=2, keepdims=True)).mean() < 2.5   # ảnh trắng đen: không có màu da
-    for face in detect(rgb, min_rel=0.02)[:12]:
+    found = detect(rgb, min_rel=0.02)[:12]
+    for face in found:
         fw = face[2]
-        if fw < 60:          # mặt quá nhỏ: không retouch (không thấy rõ, dễ làm hỏng)
+        if fw < max(60, 0.022 * max(H, W)):   # mặt quá nhỏ so với ảnh: không retouch (không thấy rõ, dễ làm hỏng)
             continue
         pts = mesh(out, face)
         if pts is None:
@@ -158,28 +160,42 @@ def retouch(rgb, smooth=0.5, tone=1.0, skin=(72, 13, 9), max_dl=4, max_db=3):
         if x1 - x0 < 20 or y1 - y0 < 20:
             continue
         crop = out[y0:y1, x0:x1].copy()
-        reg = _region(crop.shape[:2], pts - [x0, y0], fw)
+        # Mặt rất to (ảnh 26-60MP chụp cận): tính trên bản thu về ~900px rồi chỉ CỘNG phần thay đổi lên pixel gốc
+        # -> nhanh gấp nhiều lần, và vân da mịn nhất của ảnh gốc được giữ 100% (không bệt).
+        sc = min(1.0, 900.0 / fw)
+        if sc < 1:
+            work = cv2.resize(crop, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA)
+            p, fws = (pts - [x0, y0]) * sc, fw * sc
+        else:
+            work, p, fws = crop, pts - [x0, y0], fw
+        reg = _region(work.shape[:2], p, fws)
         if gray:   # không dùng màu được -> bỏ tóc mái/râu theo độ sáng
-            Y = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
+            Y = cv2.cvtColor(work, cv2.COLOR_RGB2GRAY)
             core = reg & cv2.inRange(Y, int(0.55 * np.median(Y[reg > 0])) if (reg > 0).any() else 60, 255)
         else:
-            core = reg & _skin_color(crop)   # bỏ tóc mái/nền
+            core = reg & _skin_color(work)   # bỏ tóc mái/nền
         if core.mean() < 8:
             continue
-        m = cv2.GaussianBlur(core.astype(np.float32) / 255, (0, 0), max(1.5, fw / 35))
-        mreg = cv2.GaussianBlur(reg.astype(np.float32) / 255, (0, 0), max(1.5, fw / 35))
-        f = crop.astype(np.float32)
+        m = cv2.GaussianBlur(core.astype(np.float32) / 255, (0, 0), max(1.5, fws / 35))
+        mreg = cv2.GaussianBlur(reg.astype(np.float32) / 255, (0, 0), max(1.5, fws / 35))
+        f = work.astype(np.float32)
         if not gray:
-            f = _even_color(f, reg, core, fw)
-        f = _clean_skin(f, core, m, fw, smooth, mreg)
-        f = _teeth(f, pts - [x0, y0], fw, gray)
-        out[y0:y1, x0:x1] = np.clip(f, 0, 255).astype(np.uint8)
+            f = _even_color(f, reg, core, fws)
+        f = _clean_skin(f, core, m, fws, smooth, mreg)
+        f = _teeth(f, p, fws, gray)
+        if sc < 1:
+            delta = cv2.resize(np.clip(f, 0, 255) - work.astype(np.float32), (crop.shape[1], crop.shape[0]),
+                               interpolation=cv2.INTER_CUBIC)
+            f = crop.astype(np.float32) + delta
+            core = cv2.resize(core, (crop.shape[1], crop.shape[0]), interpolation=cv2.INTER_NEAREST)
+        out[y0:y1, x0:x1] = np.clip(f + 0.5, 0, 255).astype(np.uint8)
         # đo màu da mặt (sau làm mịn) để nhận vùng da cùng người
         labc = cv2.cvtColor(out[y0:y1, x0:x1], cv2.COLOR_RGB2LAB).astype(np.float32)
         sk = core > 0
         faces_done.append((face, [float(np.median(labc[:, :, i][sk])) for i in range(3)]))
     faces_done = [(f[:4], (Lm * 100 / 255, am - 128, bm - 128)) for f, (Lm, am, bm) in faces_done]
-    return out if gray else _tone(out, faces_done, tone, skin, max_dl, max_db)
+    n = len(faces_done)
+    return (out if gray else _tone(out, faces_done, tone, skin, max_dl, max_db)), n
 
 
 def _tone(img, faces, tone, skin, max_dl, max_db):
@@ -190,34 +206,53 @@ def _tone(img, faces, tone, skin, max_dl, max_db):
     if tone <= 0 or not faces:
         return img
     H, W = img.shape[:2]
-    lab = cv2.cvtColor(img, cv2.COLOR_RGB2LAB).astype(np.float32)
+    # Lượng chỉnh là trường MƯỢT -> tính trên ảnh thu nhỏ (nhanh, ít RAM) rồi áp lên ảnh đủ pixel theo từng dải
+    # (ảnh 60MP không cần vài GB bộ nhớ, pixel gốc chỉ bị cộng thêm một lượng mượt: không mất nét).
+    q = min(1.0, 1400 / max(H, W))
+    sm = cv2.resize(img, (max(8, round(W * q)), max(8, round(H * q))), interpolation=cv2.INTER_AREA) if q < 1 else img
+    h, w = sm.shape[:2]
+    lab = cv2.cvtColor(sm, cv2.COLOR_RGB2LAB).astype(np.float32)
     L, a, b = lab[..., 0] / 2.55, lab[..., 1] - 128, lab[..., 2] - 128
     k = 8                                                    # lưới thô 1/8 để tính vùng ảnh hưởng
-    gy, gx = np.mgrid[0:H:k, 0:W:k].astype(np.float32)
+    gy, gx = np.mgrid[0:h:k, 0:w:k].astype(np.float32)
     acc_w = np.zeros(L.shape, np.float32)
     acc = [np.zeros(L.shape, np.float32) for _ in range(3)]
+    skin_any = cv2.GaussianBlur(_skin_color(sm).astype(np.float32) / 255, (0, 0), 2) > 0.15
     for (x, y, fw, fh), (Lm, am, bm) in faces:
+        x, y, fw, fh = x * q, y * q, fw * q, fh * q
         cx, cy = x + fw / 2, y + fh / 2
         # bầu dục: rộng ~1.6 mặt mỗi bên, kéo xuống thân ~5 mặt, lên trên ~0.8 mặt
         dy = np.where(gy < cy, (gy - cy) / (0.8 * fh), (gy - cy) / (5.0 * fh))
         sp = np.exp(-(((gx - cx) / (1.6 * fw)) ** 2 + dy ** 2) * 1.2)
-        sp = cv2.resize(sp, (W, H), interpolation=cv2.INTER_LINEAR)
+        sp = cv2.resize(sp, (w, h), interpolation=cv2.INTER_LINEAR)
         d = np.hypot(a - am, (b - bm) * 0.8)
-        col = np.exp(-(d / 12.0) ** 2) * np.clip((L - (Lm - 40)) / 15, 0, 1)
-        col *= (cv2.GaussianBlur(_skin_color(img).astype(np.float32) / 255, (0, 0), 2) > 0.15)
-        col = cv2.GaussianBlur(col.astype(np.float32), (0, 0), max(4.0, fw / 6))
-        w = sp * col
+        col = np.exp(-(d / 12.0) ** 2) * np.clip((L - (Lm - 40)) / 15, 0, 1) * skin_any
+        col = cv2.GaussianBlur(col.astype(np.float32), (0, 0), max(2.5, fw / 6))
+        wgt = sp * col
         dL = float(np.clip(skin[0] - Lm, 0, max_dl)) * tone
         da = float(np.clip(skin[1] - am, -3, 3)) * tone
         db = float(np.clip(skin[2] - bm, -max_db, 1.5)) * tone
         for c, v in zip(acc, (dL, da, db)):
-            c += w * v
-        acc_w += w
+            c += wgt * v
+        acc_w += wgt
     norm = np.maximum(acc_w, 1e-4)
     amt = np.minimum(acc_w, 1.0)                            # trộn mượt giữa nhiều người
-    sL, sa, sb = (c / norm * amt for c in acc)
-    gain = np.clip(L / 70.0, 0.5, 1.1)                       # vùng tối nâng ít hơn -> giữ khối sáng-tối
-    lab[..., 0] = np.minimum(L + sL * gain, np.maximum(L, 93)) * 2.55
-    lab[..., 1] += sa
-    lab[..., 2] += sb
-    return cv2.cvtColor(np.clip(lab, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)
+    maps = np.dstack([c / norm * amt for c in acc]).astype(np.float32)
+    if float(np.abs(maps).max()) < 0.05:
+        return img
+    out = np.empty_like(img)
+    step = 512
+    for y0 in range(0, H, step):
+        y1 = min(H, y0 + step)
+        # vị trí tương ứng trên bản đồ thu nhỏ (nội suy song tuyến, liền mạch giữa các dải)
+        M = np.array([[q, 0, 0.5 * q - 0.5], [0, q, (y0 + 0.5) * q - 0.5]], np.float32)
+        m = cv2.warpAffine(maps, M, (W, y1 - y0), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
+                           borderMode=cv2.BORDER_REPLICATE)
+        lb = cv2.cvtColor(img[y0:y1], cv2.COLOR_RGB2LAB).astype(np.float32)
+        Ls = lb[..., 0] / 2.55
+        gain = np.clip(Ls / 70.0, 0.5, 1.1)                   # vùng tối nâng ít hơn -> giữ khối sáng-tối
+        lb[..., 0] = np.minimum(Ls + m[..., 0] * gain, np.maximum(Ls, 93)) * 2.55
+        lb[..., 1] += m[..., 1]
+        lb[..., 2] += m[..., 2]
+        out[y0:y1] = cv2.cvtColor(np.clip(lb + 0.5, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)
+    return out
