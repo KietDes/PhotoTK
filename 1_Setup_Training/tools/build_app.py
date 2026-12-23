@@ -129,6 +129,11 @@ def zipdir(zf, folder, arc):
 
 
 def main():
+    for st in (sys.stdout, sys.stderr):                     # console Windows (cp1252) không in được tiếng Việt
+        try:
+            st.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     from phototk import VERSION, DEFAULTS
     from phototk.tune import learn_style
     print("Học gu màu từ ảnh mẫu...")

@@ -10,8 +10,9 @@
   - `src/phototk/pipeline.py` — điều phối 1 lần chạy (`run`, `Control` tạm dừng/hủy, báo cáo). CLI: `PYTHONPATH=src python -m phototk.pipeline IN OUT "Tên" [dd-mm-yyyy] [filter=false color=true crop=true retouch=true fmt=png size=2560 keep=30 style=su_kien]`.
   - `src/phototk/filter.py` — module LỌC: phân tích từng ảnh + chấm điểm + chọn.
   - `src/phototk/tune.py` — module MÀU: đo Lab, thông số Camera Raw (hệ số K hiệu chỉnh trên PS 2022), đồng đều theo cảnh, `finish()` = cân bằng khép kín (đo lại sau Photoshop, bù phần lệch), góc nghiêng.
-  - `src/phototk/crop.py` — module CROP: dáng người (GrabCut), vùng tay, khung đúng tỉ lệ tuyệt đối (`pixel_rect`), không kéo dãn.
+  - `src/phototk/crop.py` — module CROP: chọn bố cục theo ảnh (1/3 + khoảng nhìn, đối xứng, trung tâm, nhóm, đường dẫn — `scene`, `crop_box`), xoay an toàn (`safe_angle`), dáng người (GrabCut), vùng tay, khung đúng tỉ lệ tuyệt đối (`pixel_rect`), không kéo dãn.
   - `src/phototk/retouch.py` — module RETOUCH: mụn, da 3 dải tần, cân màu mặt, răng, tông da (tính bản thu nhỏ, áp theo dải).
+  - `src/phototk/look.py` — LỚP MÀU da tự điều tiết theo từng ảnh (`skin_look`), thanh kéo (`adjust`), chọn 5 ảnh khó + nội suy mẫu (`pick_hard`, `blend`). `src/phototk/tuner.py` — cửa sổ chỉnh mẫu.
   - `src/phototk/styles.py` — 6 lớp màu (kiểu chỉnh). `src/phototk/ps.py` — Photoshop qua COM + JSX Camera Raw Filter.
   - `src/phototk/edit.py` — chỉnh + xuất từng ảnh theo module đã chọn (JPG/PNG, giữ nguyên pixel mặc định).
   - `src/phototk/faces.py` — YuNet (mặt) + MediaPipe Face Landmarker; model trong `models/`.

@@ -8,7 +8,8 @@ from PIL import Image, ImageOps
 
 import numpy as np, cv2
 from .tune import load_style, params, harmonize, finish
-from .crop import crop_box, pixel_rect, out_size, RATIOS, FULL
+from .look import skin_look, adjust, is_neutral, pick_hard, blend, features, hardness, SLIDERS, NEUTRAL
+from .crop import crop_box, safe_angle, pixel_rect, out_size, RATIOS, FULL
 from .retouch import retouch
 
 Image.MAX_IMAGE_PIXELS = 250_000_000      # ảnh 60-100MP là bình thường với máy ảnh mới
@@ -141,10 +142,116 @@ def _names(kept, fmt):
     return out
 
 
-def edit_all(kept, dest, cfg, opt, progress, log, wait=None):
-    """Chỉnh và xuất các ảnh được giữ. opt: color/crop/retouch (bool), fmt ("jpg"/"png"), size (0 = giữ nguyên pixel).
+PREVIEW = 1100   # cạnh dài ảnh xem trước ở chế độ chỉnh mẫu
+
+
+def _develop(r, P, cfg, crop, color, ps, tif, size, steps):
+    """Hình học (xoay thẳng + crop) + cân bằng sáng/màu cho MỘT ảnh — dùng chung cho xuất thật và ảnh xem trước,
+    nên cái thấy khi chỉnh mẫu chính là cái sẽ xuất. Trả về (rgb, icc, exif, đã_thu_nhỏ)."""
+    if crop:
+        ratio, box, comp = crop_box(r["W"], r["H"], r["faces"], hands=r.get("hands", ()),
+                                    pmask=r.get("pmask"), yaw=r.get("yaw", ()), scene=r.get("scene"))
+        angle = safe_angle(r["angle"], box, r["W"], r["H"], r["faces"])
+    else:
+        ratio, box, angle, comp = "gốc", list(FULL), 0, ""
+    r.update(ratio=ratio, angle_fix=angle, comp=comp)
+    icc, exif = read_meta(r["path"])
+    resized = False
+    if color and ps:
+        a = r["acr"]
+        ps.edit(os.path.abspath(r["path"]), tif, angle, box if crop else None, a, size, RATIOS.get(ratio))
+        with Image.open(tif) as im:
+            icc = im.info.get("icc_profile") or icc
+            rgb = np.asarray(im.convert("RGB"))
+        resized = bool(size) and max(rgb.shape[:2]) == size      # Photoshop đã thu nhỏ về đúng cạnh dài
+        steps.append(f"Photoshop: sáng {a['Ex12']:+.2f}EV, vùng sáng {a['Hi12']}, vùng tối +{a['Sh12']}, "
+                     f"nhiệt độ {a['Temp']:+d}, tint {a['Tint']:+d}")
+    else:
+        rgb = load_rgb(r["path"])
+        if crop:
+            rgb = geometry(rgb, angle, box, ratio)
+        rgb, resized = resize(rgb, size)
+    if crop:
+        steps.append(f"crop {ratio}, bố cục {comp}" + (f", xoay thẳng {angle:+.1f}°" if angle else ""))
+    if color:
+        rgb, b = finish(rgb, P, cap=10.0 if ps else 16.0, wb_cap=4.5 if ps else 7.0)
+        r["bal"] = b
+        what = "sáng mặt" if b["key"] == "Lface" else "sáng chung"
+        steps.append(f"cân bằng: {what} {b['before']:.0f}→{b['after']:.0f} (đích {b['goal']:.0f})")
+    return rgb, icc, exif, resized
+
+
+def _warm(r, P):
+    return P["wb"] < 1 and r.get("st", {}).get("b", 0) > 4          # kiểu giữ ánh đèn vàng (buổi tối)
+
+
+def _why_hard(r, P):
+    st = r["st"]
+    Lf, out = st.get("Lface"), []
+    if Lf is not None:
+        if Lf < P["Lface"] - 8:
+            out.append("mặt tối")
+        elif Lf > P["Lface"] + 10:
+            out.append("mặt quá sáng")
+        if st["Lmed"] - Lf > 12:
+            out.append("ngược sáng")
+    else:
+        out.append("không có mặt để đo")
+    if (st.get("a", 0) ** 2 + st.get("b", 0) ** 2) ** 0.5 > 5:
+        out.append("ám màu nặng")
+    if st.get("clip", 0) > 0.04:
+        out.append("có vùng cháy sáng")
+    if (r.get("iso") or 0) >= 3200:
+        out.append("ISO cao")
+    return ", ".join(out) or "ánh sáng khác các ảnh còn lại"
+
+
+def _samples(kept, P, cfg, crop, ps, tif, tuner, log, wait):
+    """Chế độ CHỈNH MẪU: dựng bản xem trước của 5 ảnh khó nhất (đã cân bằng tự động), đưa cho chủ dự án kéo thanh chỉnh.
+    Trả về danh sách [(đặc trưng, thông số)] để áp cho cả lô; [] nếu bỏ qua."""
+    idx = pick_hard(kept, P, 5)
+    log(f"CHỈNH MẪU — chọn {len(idx)} ảnh khó nhất, mỗi ảnh một kiểu ánh sáng khác nhau, dựng bản xem trước…")
+    cases = []
+    for n, j in enumerate(idx, 1):
+        if wait():
+            return None
+        r = kept[j]
+        try:
+            pre = _develop(r, P, cfg, crop, True, ps, tif, PREVIEW, [])[0]
+            if max(pre.shape[:2]) > PREVIEW:
+                pre = resize(pre, PREVIEW)[0]
+            full = skin_look(pre, P, warm=_warm(r, P))[0]
+        except Exception as e:
+            log(f"  ✖ {r['file']}: không dựng được bản xem trước ({e}) — bỏ qua ảnh mẫu này.")
+            continue
+        why = _why_hard(r, P)
+        log(f"  Mẫu {n}: {r['file']} — {why}")
+        cases.append({"row": j, "file": r["file"], "why": why, "pre": pre, "full": full, "film": P["film"]})
+    if not cases:
+        return []
+    log("Đang chờ bạn chỉnh mẫu trong cửa sổ vừa mở…")
+    res = tuner(cases)
+    if res == "stop":
+        return None
+    if not res:
+        log("Bỏ qua chỉnh mẫu: app tự chỉnh toàn bộ.")
+        return []
+    out = []
+    for c, adj in zip(cases, res):
+        kept[c["row"]]["adj"] = dict(adj)
+        out.append((features(kept[c["row"]]), dict(adj)))
+        diff = [f"{lb.split(' (')[0]} {adj[k] - d:+.0f}" for k, lb, _, _, d in SLIDERS if abs(adj.get(k, d) - d) >= 0.5]
+        log(f"  Mẫu {c['file']}: " + (", ".join(diff) or "giữ nguyên bản tự động"))
+    log(f"Đã nhận {len(out)} ảnh mẫu — áp cho cả lô theo độ giống nhau về ánh sáng.")
+    return out
+
+
+def edit_all(kept, dest, cfg, opt, progress, log, wait=None, tuner=None):
+    """Chỉnh và xuất các ảnh được giữ. opt: color/crop/retouch/sample (bool), fmt ("jpg"/"png"), size (0 = giữ nguyên pixel).
     wait(): gọi giữa các ảnh — chờ khi đang Tạm dừng, trả True nếu người dùng bấm Hủy.
-    Ghi kết quả vào từng dòng (ratio, acr, out_px, out_kb, steps). Trả về số ảnh đã xuất."""
+    tuner(cases): mở giao diện chỉnh mẫu, trả danh sách thông số / None (bỏ qua) / "stop" (hủy).
+    Thứ tự trên mỗi ảnh: crop bố cục → CÂN BẰNG sáng + cân trắng → LỚP MÀU (liều tự điều tiết) → thanh chỉnh mẫu
+    → retouch da → lưu. Ghi kết quả vào từng dòng (ratio, comp, acr, out_px, out_kb, steps). Trả về số ảnh đã xuất."""
     from .styles import get
     P = get(cfg.get("style"))
     wait = wait or (lambda: False)
@@ -153,6 +260,7 @@ def edit_all(kept, dest, cfg, opt, progress, log, wait=None):
     quality = cfg["jpeg_quality"]
     tif = os.path.join(tempfile.gettempdir(), f"phototk_{os.getpid()}.tif")   # file tạm duy nhất, xóa khi xong
     ps = None
+    samples = []
     if color:
         log(f"Kiểu màu: {P['label']}")
         if cfg["use_photoshop"]:
@@ -169,11 +277,24 @@ def edit_all(kept, dest, cfg, opt, progress, log, wait=None):
         for r in kept:   # thông số riêng từng ảnh, rồi đồng đều theo cảnh
             r["acr"] = params(r["st"], style, r.get("iso"), cfg["edit_strength"], P)
         log(f"Đã tính thông số cho {len(kept)} ảnh, đồng đều theo {harmonize(kept)} cảnh (ảnh cùng cảnh dùng chung cân trắng).")
+        if opt.get("sample") and tuner and kept:
+            samples = _samples(kept, P, cfg, crop, ps, tif, tuner, log, wait)
+            if samples is None:
+                for x in kept:
+                    x["reason"] = (x.get("reason", "") + " | CHƯA CHỈNH (đã bấm Hủy)").strip(" |")
+                log("■ Đã hủy ở bước chỉnh mẫu: chưa xuất ảnh nào.")
+                try:
+                    os.remove(tif)
+                except OSError:
+                    pass
+                return 0
     else:
         for r in kept:
             r["acr"] = {}
-    plan = [n for n, on in (("cân bằng sáng + màu", color), ("crop bố cục", crop), ("retouch da", do_ret)) if on]
-    log(f"Việc làm trên mỗi ảnh: {', '.join(plan) or 'chỉ chép ảnh đã lọc'} → xuất {fmt.upper()}, "
+        if opt.get("sample"):
+            log("Bỏ qua chỉnh mẫu vì không tích \"Cân bằng sáng + màu\".")
+    plan = [n for n, on in (("crop bố cục", crop), ("cân bằng sáng", color), ("lớp màu", color), ("retouch da", do_ret)) if on]
+    log(f"Việc làm trên mỗi ảnh: {' → '.join(plan) or 'chỉ chép ảnh đã lọc'} → xuất {fmt.upper()}, "
         + ("giữ nguyên số pixel." if not size else f"cạnh dài tối đa {size}px."))
     names = _names(kept, fmt)
     done, total, t_all = 0, len(kept), time.time()
@@ -194,43 +315,25 @@ def edit_all(kept, dest, cfg, opt, progress, log, wait=None):
                 steps.append("chép nguyên bản")
                 r.update(ratio="gốc", angle_fix=0)
             else:
-                if crop:
-                    ratio, box = crop_box(r["W"], r["H"], r["faces"], hands=r.get("hands", ()), pmask=r.get("pmask"))
-                    angle = r["angle"]
-                else:
-                    ratio, box, angle = "gốc", list(FULL), 0
-                r.update(ratio=ratio, angle_fix=angle)
-                icc, exif = read_meta(r["path"])
-                resized = False
-                if color and ps:
-                    a = r["acr"]
-                    ps.edit(os.path.abspath(r["path"]), tif, angle, box if crop else None, a, size, RATIOS.get(ratio))
-                    with Image.open(tif) as im:
-                        icc = im.info.get("icc_profile") or icc
-                        rgb = np.asarray(im.convert("RGB"))
-                    resized = bool(size) and max(rgb.shape[:2]) == size      # Photoshop đã thu nhỏ về đúng cạnh dài
-                    steps.append(f"Photoshop: sáng {a['Ex12']:+.2f}EV, vùng sáng {a['Hi12']}, vùng tối +{a['Sh12']}, "
-                                 f"nhiệt độ {a['Temp']:+d}, tint {a['Tint']:+d}")
-                else:
-                    rgb = load_rgb(r["path"])
-                    if crop:
-                        rgb = geometry(rgb, angle, box, ratio)
-                    rgb, resized = resize(rgb, size)
-                    if not (color or crop or do_ret):
-                        steps.append(f"đổi sang {fmt.upper()}" + (f", thu về {size}px" if resized else ""))
-                if crop:
-                    steps.append(f"crop {ratio}" + (f", xoay {angle:+.1f}°" if angle else ""))
+                rgb, icc, exif, resized = _develop(r, P, cfg, crop, color, ps, tif, size, steps)
+                if not (color or crop or do_ret):
+                    steps.append(f"đổi sang {fmt.upper()}" + (f", thu về {size}px" if resized else ""))
                 if color:
-                    rgb, b = finish(rgb, P, cap=10.0 if ps else 16.0, wb_cap=3.0 if ps else 6.0)
-                    r["bal"] = b
-                    what = "sáng mặt" if b["key"] == "Lface" else "sáng chung"
-                    steps.append(f"cân bằng: {what} {b['before']:.0f}→{b['after']:.0f} (đích {b['goal']:.0f})")
+                    adj = r.get("adj") or (blend(samples, r) if samples else NEUTRAL)
+                    r["adj"] = adj
+                    m = float(adj.get("look", 100)) / 100
+                    rgb, lk = skin_look(rgb, P, mult=m, warm=_warm(r, P))
+                    if lk["n"]:
+                        steps.append(f"lớp màu da: {lk['n']} người, dịch {lk['move']:.1f} đơn vị màu"
+                                     + (f" ({lk['why']})" if lk["why"] else ""))
+                    else:
+                        steps.append("lớp màu da: không có mặt đủ lớn")
+                    if not is_neutral(adj) or abs(m - 1) > 0.005:
+                        rgb = adjust(rgb, adj)
+                        steps.append("theo mẫu: " + ", ".join(f"{lb.split(' (')[0]} {adj[k] - d:+.0f}"
+                                                               for k, lb, _, _, d in SLIDERS if abs(adj.get(k, d) - d) >= 0.5))
                 if do_ret:
-                    if color:
-                        rgb, nf = retouch(rgb, P["smooth"] * cfg["skin_smooth"] / 0.65, P["tone"] * cfg["skin_tone"] / 0.85,
-                                          P["skin"], P["max_dl"], P["max_db"])
-                    else:                                    # không chỉnh màu: chỉ làm sạch da, GIỮ nguyên tông
-                        rgb, nf = retouch(rgb, P["smooth"] * cfg["skin_smooth"] / 0.65, 0.0)
+                    rgb, nf = retouch(rgb, P["smooth"] * cfg["skin_smooth"] / 0.65)
                     steps.append(f"retouch {nf} mặt" if nf else "retouch: không có mặt đủ lớn")
                 if resized:
                     rgb = sharpen(rgb)

@@ -37,7 +37,7 @@ def _landmarker():
     return _m["lm"]
 
 
-def detect(rgb, min_rel=0.012, max_side=2560):
+def detect(rgb, min_rel=0.012, max_side=2560, full=False):
     """Trả về danh sách mặt [x, y, w, h, score] (pixel), lớn -> nhỏ. Bỏ mặt quá nhỏ (< min_rel * cạnh ngang)."""
     h, w = rgb.shape[:2]
     yn = _yunet()
@@ -58,9 +58,13 @@ def detect(rgb, min_rel=0.012, max_side=2560):
         _, res = yn.detect(cv2.cvtColor(small, cv2.COLOR_RGB2BGR))
     if res is None:
         return []
-    faces = [[float(r[0]) / s, float(r[1]) / s, float(r[2]) / s, float(r[3]) / s, float(r[14])]
+    # hướng mặt (yaw): mũi lệch khỏi điểm giữa hai mắt, tính theo khoảng cách hai mắt.
+    # > 0 = mặt quay về phía PHẢI ảnh, < 0 = quay về phía TRÁI ảnh, ~0 = nhìn thẳng.
+    faces = [[float(r[0]) / s, float(r[1]) / s, float(r[2]) / s, float(r[3]) / s, float(r[14]),
+              float((r[8] - (r[4] + r[6]) / 2) / max(abs(r[6] - r[4]), 1e-3))]
              for r in res if r[2] / s >= min_rel * w]
-    return sorted(faces, key=lambda f: -f[2] * f[3])
+    faces = sorted(faces, key=lambda f: -f[2] * f[3])
+    return faces if full else [f[:5] for f in faces]
 
 
 def _run(rgb, face):

@@ -1,6 +1,6 @@
 {
-  "version": "2.0.0",
+  "version": "2.1.0",
   "date": "23-12-2026",
-  "notes": "v2.0.0 — 23-12-2026 (mỗi việc một module tích chọn, sáng đều cả lô, giữ nguyên pixel, JPG/PNG, tự cập nhật)",
+  "notes": "v2.1.0 — 23-12-2026 (crop có bố cục, lớp màu tự điều tiết, chỉnh mẫu bằng thanh kéo, chọn nơi xuất)",
   "setup_url": "https://drive.google.com/drive/folders/1HXfuPshfIeI3BFaBc_IgVFREOtFz553A"
 }

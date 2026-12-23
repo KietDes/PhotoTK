@@ -140,8 +140,9 @@ def _teeth(f, pts, fw, gray):
     return cv2.cvtColor(lab, cv2.COLOR_LAB2RGB) * 255
 
 
-def retouch(rgb, smooth=0.5, tone=1.0, skin=(72, 13, 9), max_dl=4, max_db=3):
-    """Trả về (ảnh đã retouch, số mặt đã làm). Mặt quá nhỏ (< 60px) không đụng tới."""
+def retouch(rgb, smooth=0.5):
+    """Làm sạch da (mụn, mịn 3 dải tần, đều màu mặt, răng) — KHÔNG đổi tông da (tông da là việc của look.skin_look).
+    Trả về (ảnh đã retouch, số mặt đã làm). Mặt quá nhỏ (< 60px) không đụng tới."""
     out = rgb.copy()
     H, W = rgb.shape[:2]
     faces_done = []
@@ -193,17 +194,16 @@ def retouch(rgb, smooth=0.5, tone=1.0, skin=(72, 13, 9), max_dl=4, max_db=3):
         labc = cv2.cvtColor(out[y0:y1, x0:x1], cv2.COLOR_RGB2LAB).astype(np.float32)
         sk = core > 0
         faces_done.append((face, [float(np.median(labc[:, :, i][sk])) for i in range(3)]))
-    faces_done = [(f[:4], (Lm * 100 / 255, am - 128, bm - 128)) for f, (Lm, am, bm) in faces_done]
-    n = len(faces_done)
-    return (out if gray else _tone(out, faces_done, tone, skin, max_dl, max_db)), n
+    return out, len(faces_done)
 
 
-def _tone(img, faces, tone, skin, max_dl, max_db):
-    """Đưa da về tông đích `skin` (L*, a*, b*). Không có mép cứng ở bất kỳ đâu:
+def _tone(img, faces):
+    """Cộng lượng chỉnh tông da (dL, da, db) của từng người lên vùng da của người đó.
+    faces: [(khung mặt pixel, (L*, a*, b*) da hiện tại, (dL, da, db))]. Không có mép cứng ở bất kỳ đâu:
     - vùng ảnh hưởng của mỗi người = hình bầu dục mềm (đầu + thân), tính ở độ phân giải thấp rồi phóng to mượt;
     - mặt nạ màu da = độ gần màu da mặt của chính người đó, làm mờ rộng -> không loang lổ theo râu/bóng tối;
     - nhiều người đứng sát nhau: lượng chỉnh được trộn theo trọng số -> không có vệt/sọc giữa mặt."""
-    if tone <= 0 or not faces:
+    if not faces:
         return img
     H, W = img.shape[:2]
     # Lượng chỉnh là trường MƯỢT -> tính trên ảnh thu nhỏ (nhanh, ít RAM) rồi áp lên ảnh đủ pixel theo từng dải
@@ -218,7 +218,7 @@ def _tone(img, faces, tone, skin, max_dl, max_db):
     acc_w = np.zeros(L.shape, np.float32)
     acc = [np.zeros(L.shape, np.float32) for _ in range(3)]
     skin_any = cv2.GaussianBlur(_skin_color(sm).astype(np.float32) / 255, (0, 0), 2) > 0.15
-    for (x, y, fw, fh), (Lm, am, bm) in faces:
+    for (x, y, fw, fh), (Lm, am, bm), (dL, da, db) in faces:
         x, y, fw, fh = x * q, y * q, fw * q, fh * q
         cx, cy = x + fw / 2, y + fh / 2
         # bầu dục: rộng ~1.6 mặt mỗi bên, kéo xuống thân ~5 mặt, lên trên ~0.8 mặt
@@ -229,9 +229,6 @@ def _tone(img, faces, tone, skin, max_dl, max_db):
         col = np.exp(-(d / 12.0) ** 2) * np.clip((L - (Lm - 40)) / 15, 0, 1) * skin_any
         col = cv2.GaussianBlur(col.astype(np.float32), (0, 0), max(2.5, fw / 6))
         wgt = sp * col
-        dL = float(np.clip(skin[0] - Lm, 0, max_dl)) * tone
-        da = float(np.clip(skin[1] - am, -3, 3)) * tone
-        db = float(np.clip(skin[2] - bm, -max_db, 1.5)) * tone
         for c, v in zip(acc, (dL, da, db)):
             c += wgt * v
         acc_w += wgt
@@ -240,19 +237,27 @@ def _tone(img, faces, tone, skin, max_dl, max_db):
     maps = np.dstack([c / norm * amt for c in acc]).astype(np.float32)
     if float(np.abs(maps).max()) < 0.05:
         return img
-    out = np.empty_like(img)
+    # chỉ xử lý vùng chữ nhật có lượng chỉnh (quanh người) thay vì cả tấm ảnh -> nhanh hơn nhiều với ảnh 26-60MP
+    nz = np.abs(maps).max(axis=2) > 0.02
+    ys, xs = np.where(nz.any(1))[0], np.where(nz.any(0))[0]
+    X0, X1 = max(0, int(xs[0] / q) - 4), min(W, int((xs[-1] + 1) / q) + 4)
+    Y0, Y1 = max(0, int(ys[0] / q) - 4), min(H, int((ys[-1] + 1) / q) + 4)
+    out = img.copy()
     step = 512
-    for y0 in range(0, H, step):
-        y1 = min(H, y0 + step)
+    for y0 in range(Y0, Y1, step):
+        y1 = min(Y1, y0 + step)
         # vị trí tương ứng trên bản đồ thu nhỏ (nội suy song tuyến, liền mạch giữa các dải)
-        M = np.array([[q, 0, 0.5 * q - 0.5], [0, q, (y0 + 0.5) * q - 0.5]], np.float32)
-        m = cv2.warpAffine(maps, M, (W, y1 - y0), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
+        M = np.array([[q, 0, (X0 + 0.5) * q - 0.5], [0, q, (y0 + 0.5) * q - 0.5]], np.float32)
+        m = cv2.warpAffine(maps, M, (X1 - X0, y1 - y0), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
                            borderMode=cv2.BORDER_REPLICATE)
-        lb = cv2.cvtColor(img[y0:y1], cv2.COLOR_RGB2LAB).astype(np.float32)
+        lb = cv2.cvtColor(np.ascontiguousarray(img[y0:y1, X0:X1]), cv2.COLOR_RGB2LAB).astype(np.float32)
         Ls = lb[..., 0] / 2.55
         gain = np.clip(Ls / 70.0, 0.5, 1.1)                   # vùng tối nâng ít hơn -> giữ khối sáng-tối
         lb[..., 0] = np.minimum(Ls + m[..., 0] * gain, np.maximum(Ls, 93)) * 2.55
         lb[..., 1] += m[..., 1]
         lb[..., 2] += m[..., 2]
-        out[y0:y1] = cv2.cvtColor(np.clip(lb + 0.5, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)
+        res = cv2.cvtColor(np.clip(lb + 0.5, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)
+        keep = np.abs(m).max(axis=2) < 0.02                   # ngoài vùng da: giữ nguyên pixel gốc (không làm tròn qua Lab)
+        res[keep] = img[y0:y1, X0:X1][keep]
+        out[y0:y1, X0:X1] = res
     return out

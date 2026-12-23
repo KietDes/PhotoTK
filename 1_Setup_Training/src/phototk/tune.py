@@ -9,7 +9,7 @@ STYLE_FILE = os.path.join(ROOT, "style.json")
 SENS = {"ev": 17.0, "temp": 0.25, "tint": 0.2, "bk": 0.14, "hi": 0.086, "cr_lo": 0.12}
 # Đích ở bước Photoshop: mặt chủ thể sáng vừa, vùng trắng trung tính. Tông "trắng hồng" của da
 # (theo ảnh mẫu chủ dự án duyệt: da L*≈80, a*≈14, b*≈2–5) làm ở bước retouch, chỉ trên vùng da.
-TARGET = {"Lface": 63.0, "Lmed": 50.0, "Lp5": 5.0, "skin_a": 14.0, "skin_b": 10.0}
+TARGET = {"Lface": 63.0, "Lmed": 50.0, "Lp5": 5.0, "skin_a": 13.0, "skin_b": 13.0}
 LIMIT = {"ev_up": 0.7, "ev_dn": -0.6, "temp": 24, "tint": 10}
 
 
@@ -72,7 +72,7 @@ def tilt(gray):
     lines = _LSD.detect(cv2.GaussianBlur(gray, (3, 3), 0))[0]
     if lines is None:
         return 0.0
-    v, wv = [], []
+    v, wv, xs = [], [], []
     for x1, y1, x2, y2 in lines[:, 0]:
         ln = math.hypot(x2 - x1, y2 - y1)
         if ln < H / 10 or not (0.15 * W < (x1 + x2) / 2 < 0.85 * W):
@@ -81,9 +81,17 @@ def tilt(gray):
         if abs(d) < 5:
             v.append(d)
             wv.append(ln)
+            xs.append((x1 + x2) / 2)
     if len(v) < 4 or sum(wv) < 1.2 * H:
         return 0.0
-    v, wv = np.array(v), np.array(wv)
+    v, wv, xs = np.array(v), np.array(wv), np.array(xs)
+    # Méo phối cảnh (chụp ngước/chúi): cột bên trái và bên phải nghiêng NGƯỢC nhau -> đó không phải ảnh nghiêng.
+    # Chỉ coi là nghiêng khi hai nửa ảnh cùng lệch về một phía và gần bằng nhau.
+    lf, rt = xs < W / 2, xs >= W / 2
+    if wv[lf].sum() < 0.3 * H or wv[rt].sum() < 0.3 * H:
+        return 0.0
+    if abs(float(np.average(v[lf], weights=wv[lf])) - float(np.average(v[rt], weights=wv[rt]))) > 0.8:
+        return 0.0
     bins = np.arange(-5, 5.01, 0.25)
     hist, _ = np.histogram(v, bins, weights=wv)
     k = int(hist.argmax())
@@ -172,7 +180,7 @@ def params(st, style=None, iso=None, strength=1.0, P=None):
     p["Sh12"] = P["sh_base"]
     if "Lface" in st:   # mặt còn tối (ngược sáng) -> mở vùng tối vừa phải
         p["Sh12"] = _c(P["sh_base"] + (P["Lface"] - (st["Lface"] + SENS["ev"] * ev)) * 2.0, 0, 35)
-    da, db = cast(st, P["wb_dead"], (P["skin"][1], P["skin"][2] + 1))
+    da, db = cast(st, P["wb_dead"], (13.0, 13.0))        # cân trắng về TRUNG TÍNH; tông da của kiểu là việc của lớp màu
     p["Temp"] = _c(-0.8 * db / SENS["temp"] * strength * P["wb"] + P["temp_bias"], -Lm["temp"], Lm["temp"])
     p["Tint"] = _c(-0.6 * da / SENS["tint"] * strength * P["wb"] + P["tint_bias"], -Lm["tint"], Lm["tint"])
     p["Vibr"] = _c(((style or {}).get("chroma", 15) - st["chroma"]) * 2, 0, P["vibr_max"])
@@ -265,7 +273,7 @@ def finish(rgb, P, cap=8.0, wb_cap=3.0, size=1200):
     dL, sa, sb, lut, st = 0.0, 0.0, 0.0, None, st0
     for _ in range(3):
         eL = goal - st[key]
-        da, db = cast(st, dead, (P["skin"][1], P["skin"][2] + 1)) if st.get("white_frac", 0) >= 0.02 else (0.0, 0.0)
+        da, db = cast(st, dead, (13.0, 13.0)) if (st.get("white_frac", 0) >= 0.02 or "skin_b" in st) else (0.0, 0.0)
         if abs(eL) < tol and abs(da) < 0.5 and abs(db) < 0.5:
             break
         n_dL = float(np.clip(dL + (eL if abs(eL) >= tol else 0), -cap, cap))

@@ -3,7 +3,7 @@
 > File này là trí nhớ chính của dự án. Mở phiên mới (máy nào cũng được): AI đọc file này **trước tiên**.
 > Có quy tắc mới / chủ dự án duyệt điều gì / đổi công cụ / tiến độ thay đổi → ghi **ngay** vào đây.
 > Cuối phiên hoặc khi chủ dự án nói "Cập nhật bộ não": sửa file này rồi chạy `python BO_NAO/sao_luu_bo_nao.py`.
-> Cập nhật lần cuối: 23-12-2026 (v2.0.0: module tích chọn, cân bằng khép kín, giữ nguyên pixel, JPG/PNG, tự cập nhật qua version.json + tag; chờ chủ dự án duyệt ảnh + Google OAuth).
+> Cập nhật lần cuối: 23-12-2026 (v2.1.0: crop chọn bố cục theo ảnh, lớp màu da tự điều tiết, chỉnh mẫu 5 ảnh bằng thanh kéo, chọn nơi xuất offline/Drive; chờ chủ dự án duyệt ảnh + mở công khai thư mục Drive + Google OAuth).
 
 ---
 
@@ -56,6 +56,12 @@ Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls
 - Giao diện theo nhận diện **TKUP** (logo `src/phototk/assets/logo_dark.png`; NAVY #003B8E, SKY #0A84FF, YEL #FFC928).
 - Bảo mật: không đưa `credentials.json`/`token.json`/lịch sử chat lên GitHub; Claude không nhập mật khẩu/mã xác minh thay chủ dự án.
 
+- (23-12-2026) Crop phải CÓ BỐ CỤC, chọn theo từng ảnh: 1/3 (có khoảng nhìn), đối xứng, trung tâm, đường dẫn — không phải lúc nào cũng đưa người vào giữa; không cắt xiên.
+- (23-12-2026) Màu phải HÀI HÒA: cân bằng sáng trước, rồi đổ lớp màu VỪA PHẢI, liều tự tăng giảm theo từng ảnh (không "tấm nào cũng hồng").
+- (23-12-2026) Chỉnh mẫu là TÙY CHỌN: chủ dự án tích thì mới hiện thanh kéo trên 5 ảnh khó nhất; không tích thì app tự làm.
+- (23-12-2026) Nơi xuất do chủ dự án chọn: trên máy (offline) hoặc Google Drive; không ép xuất vào Drive.
+- (23-12-2026) KHÔNG chụp màn hình máy chủ dự án để kiểm tra giao diện (dễ dính cửa sổ riêng tư); kiểm tra bằng số đo widget.
+
 ## 4. Kiến thức kỹ thuật đã tìm ra
 - **Smart App Control (SAC) BẬT** trên máy chủ dự án: chặn mọi .exe chưa ký (pip.exe, venv launcher, PyInstaller, installer tự làm). → Dùng `python -m pip`, runtime = bản sao python.exe/pythonw.exe gốc (đã ký); bộ cài = zip + `.bat`. Ký số cần chứng chỉ trả phí (~200–400 USD/năm) → không làm .exe.
 - Kiểm tra SAC chặn gì: Event Log CodeIntegrity (sự kiện 3033/3077).
@@ -91,6 +97,11 @@ Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls
   - GitHub CLI: `C:\Program Files\GitHub CLI\gh.exe`
   - Dữ liệu học (ngoài git): `1_Setup_Training/Data_Training/` (data_learn_1 342 ảnh, data_learn_2 86 ảnh, `6 Preset_hình mẫu tham khảo` 8 ảnh, brand manual LHU)
   - App đã cài: `%USERPROFILE%\PhotoTK` (runtime/, app/phototk, models/, config.json, style.json, settings.json, feedback/, google/, reports/)
+
+- Da "hồng quá" (v2.0.0): tông đích cũ (a*14, b*5) có góc màu ~20°, trong khi da tự nhiên 42–62° (b* ≈ a*). Ảnh Canon ngoài trời gốc đã ám xanh-tím (da a* 22–26, b* 0–10). Cách đúng: cân trắng về trung tính, lớp màu chỉ trên da, có chặn góc màu (`hue_min`).
+- Tỉ lệ khung hẹp hơn (3:4 -> 9:16) cắt 25% ảnh dù "s=1": phải phạt theo DIỆN TÍCH còn lại, không chỉ theo hệ số thu.
+- Hướng mặt = (mũi − giữa hai mắt)/khoảng cách mắt từ YuNet; chỉ tin với mặt >= 5% bề ngang; mặt nhỏ cho số nhiễu.
+- Máy chủ dự án hay chạy việc nặng khác song song (RAM còn ~1GB) -> thời gian đo dao động 2–5 lần; đừng kết luận chậm do mã khi chưa xem RAM.
 
 ## 5. Công cụ / script
 | Việc | Lệnh / file |
@@ -130,7 +141,8 @@ Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hìn
 | v1.2.1 nhận PNG/TIFF/WebP (hết sót 37/242 ảnh) + nút Dừng; 2 feedback đánh dấu done | ✅ mã + thử 8 ảnh (5 PNG) qua Photoshop + thử Dừng + đã cài vào máy |
 | **v2.0.0** module tích chọn + cân bằng khép kín + giữ nguyên pixel + JPG/PNG + tạm dừng/hủy + nhật ký + tự cập nhật | ✅ 23-12: thử 18 ảnh (26–60MP) qua Photoshop + 5 tổ hợp module + giao diện; đã cài lên máy bằng chính bộ cài; commit + tag v2.0.0 đã push; thử tự cập nhật từ GitHub đạt |
 | Mở công khai thư mục Drive `TKUP_Photo_Share` (Share > Anyone with the link) — link: https://drive.google.com/drive/folders/1HXfuPshfIeI3BFaBc_IgVFREOtFz553A | ⏳ chờ chủ dự án bấm (Claude không đăng nhập Google thay được) |
-| Chủ dự án duyệt contact sheet v2.0.0 (màu/crop/da) trên bộ ảnh thật | ⏳ |
+| **v2.1.0** crop có bố cục + lớp màu tự điều tiết + chỉnh mẫu + chọn nơi xuất | ✅ 23-12: thử 18 ảnh qua Photoshop, chạy giao diện thật có cửa sổ chỉnh mẫu; cài máy bằng chính bộ cài; commit + tag v2.1.0 |
+| Chủ dự án duyệt bằng mắt v2.1.0 (bố cục crop, màu da, thanh chỉnh mẫu) trên bộ ảnh thật | ⏳ |
 | Ý tưởng sau: phân loại cảnh 5W1H (CLIP offline), dò logo (ORB), tăng tốc Photoshop | 💡 |
 
 ## 7. Nhật ký thay đổi
@@ -153,6 +165,8 @@ Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hìn
 - **21-12-2026 (phiên 7)** — 2 feedback trong app: chỉnh 242 tấm chỉ ra 205; thêm nút dừng. Báo cáo cho thấy app chỉ TÌM THẤY 205 ảnh (đã chỉnh đủ 205): 37 file PNG bị bỏ vì chỉ đọc .jpg. Sửa -> **v1.2.1** (nhận PNG/TIFF/WebP, nền trong suốt -> trắng, log số file, chống ghi đè trùng tên, nút ■ DỪNG). Thử 8 ảnh (5 PNG, 3 RGBA) + thử dừng sau 2 ảnh. Feedback đánh dấu done. Chủ dự án tắt app -> đã cài v1.2.1 vào %USERPROFILE%\PhotoTK (giữ settings/feedback).
 
 - **23-12-2026 (phiên 8)** — Chủ dự án: tool chưa thân thiện/hiệu quả/chính xác; chế độ trùng lặp -> mỗi tính năng 1 module tích chọn, tự nhập % giữ; cân bằng sáng trước rồi mới lớp màu (hết "cái sáng cái tối"); crop đúng tỉ lệ, có bố cục, không kéo dãn, không cắt đầu đuôi; giữ nguyên chất lượng/pixel (bản cũ ra mờ bệt); giới hạn 5000; JPG/PNG; hủy/dừng; nhật ký từng dòng; đóng gói chắc chắn; cài lên máy + link Drive; từ nay sau mỗi phiên: lưu bộ não + cài máy + cập nhật thư mục gửi đi/báo các máy. Làm **v2.0.0** (xem CHANGELOG). Đo mốc bản cũ trên 18 ảnh: sáng mặt bộ sự kiện 58–73, crop cắt mất người/băng rôn; bản mới 62–66, crop >= 80% khung. Phát hiện lỗi ngầm: Photoshop khởi động chậm -> app cũ âm thầm bỏ chỉnh màu (đã sửa). Còn sót sau phiên: `gh` chưa đăng nhập (không cần nữa), Google OAuth chưa làm (gửi mail chưa thử thật), thư mục Drive chờ chủ dự án mở công khai; có lệch nhỏ chưa xử lý: ảnh 9:16/16:9 chỉ được chọn khi rõ ràng tốt hơn.
+
+- **23-12-2026 (phiên 9)** — Chủ dự án: crop chưa có bố cục, cắt xiên; màu chưa hài hòa, tone hồng tấm nào cũng hồng; muốn chỉnh mẫu bằng thanh kéo trên 5 ảnh khó (tùy chọn); muốn chọn nơi xuất offline/Drive. Làm **v2.1.0**: `crop.scene` + chọn bố cục theo ảnh + `safe_angle`; `look.py` (lớp màu da tự điều tiết, thanh kéo, chọn mẫu, nội suy); `tuner.py`; tông da đích về dải tự nhiên, cân trắng trung tính; radio nơi xuất. Thử 18 ảnh qua Photoshop + chạy giao diện thật với cửa sổ chỉnh mẫu (tự động kéo thanh, áp cho cả lô). CHƯA được chủ dự án duyệt bằng mắt; cửa sổ chỉnh mẫu chưa có ảnh chụp kiểm tra bố trí.
 
 ## 8. Câu lệnh mẫu cho chủ dự án
 - Mở phiên mới: **"Đọc BO_NAO/BO_NAO.md rồi kiểm tra thư mục, tóm tắt cho tôi đang làm tới đâu."**

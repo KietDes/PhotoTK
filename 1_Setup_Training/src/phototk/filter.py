@@ -5,7 +5,7 @@ import numpy as np, cv2
 from PIL import Image, ImageOps
 
 from .tune import stats, tilt
-from .crop import limbs, person_mask
+from .crop import limbs, person_mask, scene
 from .faces import detect, expression
 
 EXTS = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp")   # ảnh nhận vào (PNG: ảnh nộp online, ảnh thẻ...)
@@ -71,7 +71,9 @@ def analyze(path, work=1600):
         H, W = g.shape
         r["W"], r["H"] = W, H
 
-        faces = detect(rgb)                                   # YuNet, lớn -> nhỏ
+        full = detect(rgb, full=True)                         # YuNet, lớn -> nhỏ (kèm hướng mặt)
+        faces = [f[:5] for f in full]
+        r["yaw"] = [round(f[5], 2) for f in full[:30]]
         clear = [f for f in faces if f[2] >= 0.025 * W][:8]  # mặt rõ = chủ thể
         r["nfaces"], r["nclear"] = len(faces), len(clear)
         r["faces"] = [[round(x / W, 4), round(y / H, 4), round(w / W, 4), round(h / H, 4)]
@@ -103,6 +105,7 @@ def analyze(path, work=1600):
         r["pmask"] = person_mask(rgb, r["faces"])
         r["cast"] = round(math.hypot(r["st"]["a"], r["st"]["b"]), 1)
         r["angle"] = tilt(g)
+        r["scene"] = scene(g)
         r["hash"] = _hash(g)
         r["thumb"] = cv2.resize(cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB), (8, 6), interpolation=cv2.INTER_AREA
                                 ).astype(np.float32).flatten().tolist()

@@ -62,7 +62,7 @@ def find_images(inp, limit, log):
     return [os.path.join(inp, f) for f in imgs]
 
 
-def run(inp, out_root, event, date_str, opt=None, progress=None, log=print, ctl=None, cfg=None):
+def run(inp, out_root, event, date_str, opt=None, progress=None, log=print, ctl=None, cfg=None, tuner=None):
     """Chạy toàn bộ. date_str dạng dd-mm-yyyy. opt: xem phototk.options().
     Trả về (thư mục xuất, file báo cáo, thống kê). Người dùng Hủy lúc đang phân tích -> ném Stopped."""
     cfg = dict(cfg or load_config())
@@ -127,7 +127,7 @@ def run(inp, out_root, event, date_str, opt=None, progress=None, log=print, ctl=
     os.makedirs(dest, exist_ok=True)
     log(f"BƯỚC 3/3 — Chỉnh và xuất {len(kept)} ảnh vào: {dest}")
     from .edit import edit_all
-    done = edit_all(kept, dest, cfg, opt, progress, log, ctl.wait)
+    done = edit_all(kept, dest, cfg, opt, progress, log, ctl.wait, tuner)
 
     rep = write_report(rows, folder, cfg)
     stats = {"total": n, "kept": len(kept), "rescued": sum(r["status"] == "GIỮ (cứu)" for r in rows),
@@ -147,8 +147,8 @@ def write_report(rows, folder, cfg):
             os.remove(f)
         except OSError:
             pass
-    cols = ["file", "status", "reason", "out_name", "out_px", "out_kb", "steps", "ratio", "angle_fix", "score", "sharp_rel",
-            "obstruct", "nclear", "nfaces", "blink_main", "closed_ratio", "smile", "head_cut", "L", "hi", "cast", "bal", "acr"]
+    cols = ["file", "status", "reason", "out_name", "out_px", "out_kb", "steps", "ratio", "comp", "angle_fix", "score", "sharp_rel",
+            "obstruct", "nclear", "nfaces", "blink_main", "closed_ratio", "smile", "head_cut", "L", "hi", "cast", "bal", "acr", "adj"]
     try:
         f = open(rep, "w", newline="", encoding="utf-8-sig")
     except PermissionError:      # báo cáo cũ cùng tên đang mở trong Excel

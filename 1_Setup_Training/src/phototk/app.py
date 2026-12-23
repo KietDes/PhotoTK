@@ -43,6 +43,17 @@ class App(tk.Tk):
         st = _load(SETTINGS, {})
         self.cfg = load_config()
         self.v = {k: tk.StringVar(value=st.get(k, "")) for k in ("inp", "out", "event", "mail")}
+        # Nơi xuất: "local" = trên máy (offline), "drive" = trong Google Drive (để lấy link gửi đi). Mỗi nơi nhớ một thư mục riêng.
+        from .gdrive import drive_parts, drive_root
+        old_out = st.get("out", "")
+        self.place = tk.StringVar(value=st.get("place") or ("drive" if old_out and drive_parts(old_out) else "local"))
+        self.outs = {"local": st.get("out_local", "" if drive_parts(old_out or "x") else old_out),
+                     "drive": st.get("out_drive", old_out if old_out and drive_parts(old_out) else "")}
+        if not self.outs["drive"] and drive_root():
+            self.outs["drive"] = os.path.join(drive_root(), "PhotoTK_Xuat")
+        if not self.outs["local"]:
+            self.outs["local"] = os.path.join(os.path.expanduser("~"), "Pictures", "PhotoTK_Xuat")
+        self.v["out"].set(self.outs[self.place.get()])
         self.v["date"] = tk.StringVar(value=datetime.now().strftime("%d-%m-%Y"))
         self.send = tk.BooleanVar(value=st.get("send", True))
         # Các module (ô tích). Cài đặt của bản 1.x (mode) được đổi sang ô tích tương ứng.
@@ -53,7 +64,7 @@ class App(tk.Tk):
             if old == "target" and str(st.get("target", "")).isdigit():
                 o.update(keep=int(st["target"]), keep_unit="ảnh")
         o.update({k: v for k, v in st.get("opt", {}).items() if k in OPTIONS})
-        self.o = {k: tk.BooleanVar(value=bool(o[k])) for k in ("filter", "color", "crop", "retouch")}
+        self.o = {k: tk.BooleanVar(value=bool(o[k])) for k in ("filter", "color", "crop", "retouch", "sample")}
         self.keep = tk.StringVar(value=f"{float(o['keep']):g}" if str(o["keep"]).replace(".", "", 1).isdigit() else "30")
         self.keep_unit = tk.StringVar(value=o["keep_unit"] if o["keep_unit"] in ("%", "ảnh") else "%")
         self.fmt = tk.StringVar(value=o["fmt"] if o["fmt"] in ("jpg", "png") else "jpg")
@@ -101,6 +112,9 @@ class App(tk.Tk):
                     lightcolor=SKY, darkcolor=SKY, thickness=14)
         s.configure("C.TCheckbutton", background=CARD, foreground=INK, font=(FONT, 10, "bold"))
         s.map("C.TCheckbutton", background=[("active", CARD)])
+        s.configure("S.TCheckbutton", background=CARD, foreground=INK, font=(FONT, 9))
+        s.map("S.TCheckbutton", background=[("active", CARD)], foreground=[("disabled", "#9CA3AF")])
+        s.map("C.TCheckbutton", foreground=[("disabled", "#9CA3AF")])
         s.configure("C.TRadiobutton", background=CARD, foreground=INK)
         s.map("C.TRadiobutton", background=[("active", CARD)])
 
@@ -211,14 +225,23 @@ class App(tk.Tk):
         # 1. Ảnh & sự kiện
         outer, c = self._card(left, "1. Ảnh và sự kiện")
         outer.pack(fill="x")
-        rows = [("Thư mục ảnh gốc", "inp", True), ("Thư mục xuất", "out", True),
-                ("Tên sự kiện", "event", False), ("Ngày (dd-mm-yyyy)", "date", False)]
-        for i, (lbl, key, browse) in enumerate(rows, 1):
+        rows = [("Thư mục ảnh gốc", "inp", True, 1), ("Thư mục xuất", "out", True, 3),
+                ("Tên sự kiện", "event", False, 5), ("Ngày (dd-mm-yyyy)", "date", False, 6)]
+        for lbl, key, browse, i in rows:
             ttk.Label(c, text=lbl, style="L.TLabel").grid(row=i, column=0, sticky="w", pady=3, padx=(0, 10))
             ttk.Entry(c, textvariable=self.v[key], width=34).grid(row=i, column=1, sticky="we", pady=3)
             if browse:
                 ttk.Button(c, text="Chọn…", style="Pick.TButton",
                            command=lambda k=key: self._pick(k)).grid(row=i, column=2, padx=(6, 0))
+        ttk.Label(c, text="Xuất ra", style="L.TLabel").grid(row=2, column=0, sticky="w", pady=3, padx=(0, 10))
+        rp = ttk.Frame(c, style="Card.TFrame")
+        rp.grid(row=2, column=1, columnspan=2, sticky="w", pady=3)
+        ttk.Radiobutton(rp, text="Trên máy (offline)", value="local", variable=self.place, style="C.TRadiobutton",
+                        command=self._place_changed).pack(side="left")
+        ttk.Radiobutton(rp, text="Google Drive (lấy link gửi đi)", value="drive", variable=self.place,
+                        style="C.TRadiobutton", command=self._place_changed).pack(side="left", padx=(12, 0))
+        self.place_hint = ttk.Label(c, text="", style="M.TLabel")
+        self.place_hint.grid(row=4, column=1, columnspan=2, sticky="w")
         c.columnconfigure(1, weight=1)
 
         # 2. Việc cần làm: mỗi việc một ô tích, độc lập nhau
@@ -244,14 +267,17 @@ class App(tk.Tk):
         self.style_box = ttk.Combobox(r4, textvariable=self.style_lbl, values=[l for _, l in self.styles],
                                       state="readonly", width=36)
         self.style_box.pack(side="left", padx=(6, 0))
-        ttk.Label(c, text="Cân sáng theo mặt cho đều cả lô trước, rồi mới phủ lớp màu.",
+        ttk.Label(c, text="Cân sáng + cân trắng trước, rồi mới đổ lớp màu — liều tự tăng giảm theo từng ảnh.",
                   style="M.TLabel").grid(row=5, column=0, sticky="w", padx=(22, 0))
+        self.sample_box = ttk.Checkbutton(c, text="Làm mẫu trước: tôi tự kéo thanh chỉnh 5 ảnh khó nhất",
+                                          variable=self.o["sample"], style="S.TCheckbutton")
+        self.sample_box.grid(row=6, column=0, sticky="w", padx=(22, 0), pady=(2, 0))
         ttk.Checkbutton(c, text="Crop theo bố cục + xoay thẳng", variable=self.o["crop"], style="C.TCheckbutton"
-                        ).grid(row=6, column=0, sticky="w", pady=(8, 2))
-        ttk.Label(c, text="Đúng tỉ lệ 4:3, 3:4, 16:9, 9:16; không kéo dãn, không cắt người.",
-                  style="M.TLabel").grid(row=7, column=0, sticky="w", padx=(22, 0))
+                        ).grid(row=7, column=0, sticky="w", pady=(8, 2))
+        ttk.Label(c, text="Bố cục 1/3, đối xứng, trung tâm, đường dẫn; đúng tỉ lệ, không kéo dãn, không cắt người.",
+                  style="M.TLabel").grid(row=8, column=0, sticky="w", padx=(22, 0))
         ttk.Checkbutton(c, text="Retouch da (mụn, da, răng — giữ vân da)", variable=self.o["retouch"],
-                        style="C.TCheckbutton").grid(row=8, column=0, sticky="w", pady=(8, 2))
+                        style="C.TCheckbutton").grid(row=9, column=0, sticky="w", pady=(8, 2))
 
         # 3. Xuất & gửi
         outer, c = self._card(left, "3. Xuất và gửi")
@@ -265,8 +291,9 @@ class App(tk.Tk):
         ttk.Label(c, text="Kích thước", style="L.TLabel").grid(row=2, column=0, sticky="w", pady=4, padx=(0, 10))
         ttk.Combobox(c, textvariable=self.size_lbl, values=[l for _, l in SIZES], state="readonly", width=30
                      ).grid(row=2, column=1, sticky="w", pady=4)
-        ttk.Checkbutton(c, text=f"Lấy link Drive + gửi mail tới {self.cfg['mail_to']}", variable=self.send,
-                        style="C.TCheckbutton").grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 2))
+        self.send_box = ttk.Checkbutton(c, text=f"Lấy link Drive + gửi mail tới {self.cfg['mail_to']}",
+                                        variable=self.send, style="C.TCheckbutton")
+        self.send_box.grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 2))
         ttk.Label(c, text="Gửi thêm tới", style="M.TLabel").grid(row=4, column=0, sticky="w", padx=(22, 10))
         ttk.Entry(c, textvariable=self.v["mail"], width=30).grid(row=4, column=1, sticky="we")
         c.columnconfigure(1, weight=1)
@@ -300,15 +327,37 @@ class App(tk.Tk):
         self.log.tag_configure("err", foreground="#DC2626")
         self.log.tag_configure("head", foreground=NAVY, font=("Consolas", 9, "bold"))
         self._opt_changed()
+        self._place_changed(switch=False)
 
     def _opt_changed(self):
         on = self.o["filter"].get()
         self.keep_entry.configure(state="normal" if on else "disabled")
         self.keep_box.configure(state="readonly" if on else "disabled")
         self.style_box.configure(state="readonly" if self.o["color"].get() else "disabled")
+        self.sample_box.configure(state="normal" if self.o["color"].get() else "disabled")
+
+    def _place_changed(self, switch=True):
+        """Đổi nơi xuất: mỗi nơi nhớ thư mục riêng. Xuất trên máy thì không có link Drive để gửi."""
+        p = self.place.get()
+        if switch:
+            prev, cur = ("drive" if p == "local" else "local"), self.v["out"].get().strip()
+            from .gdrive import drive_parts
+            if cur and bool(drive_parts(cur)) == (prev == "drive"):      # chỉ nhớ thư mục đúng loại của nơi vừa rời
+                self.outs[prev] = cur
+            self.v["out"].set(self.outs[p])
+        if p == "drive":
+            self.send_box.configure(state="normal")
+            self.place_hint.configure(text="Ảnh nằm trong Google Drive của bạn → lấy được link gửi đi.")
+        else:
+            self.send_box.configure(state="disabled")
+            self.place_hint.configure(text="Lưu thẳng vào máy, không cần mạng. Không lấy link / gửi mail.")
 
     def _pick(self, key):
-        d = filedialog.askdirectory(initialdir=self.v[key].get() or None)
+        start = self.v[key].get()
+        while start and not os.path.isdir(start):              # thư mục gợi ý chưa có: mở ở thư mục cha gần nhất
+            up = os.path.dirname(start)
+            start = up if up != start else ""
+        d = filedialog.askdirectory(initialdir=start or None)
         if d:
             self.v[key].set(os.path.normpath(d))
 
@@ -332,8 +381,23 @@ class App(tk.Tk):
         v = {k: x.get().strip() for k, x in self.v.items()}
         if not os.path.isdir(v["inp"]):
             return messagebox.showwarning(APP_NAME, "Hãy chọn thư mục ảnh gốc (thư mục đang nhập không tồn tại).")
+        place = self.place.get()
+        from .gdrive import drive_parts, status
+        if not v["out"]:
+            return messagebox.showwarning(APP_NAME, "Hãy chọn thư mục xuất.")
+        if place == "drive" and not drive_parts(v["out"]):
+            return messagebox.showwarning(APP_NAME, "Bạn đang chọn xuất ra Google Drive nhưng thư mục xuất không nằm trong "
+                                          "Google Drive (My Drive).\nChọn lại thư mục trong ổ Google Drive, hoặc đổi sang "
+                                          "'Trên máy (offline)'.")
         if not os.path.isdir(v["out"]):
-            return messagebox.showwarning(APP_NAME, "Hãy chọn thư mục xuất (thư mục đang nhập không tồn tại).")
+            if not os.path.isdir(os.path.splitdrive(v["out"])[0] + os.sep):
+                return messagebox.showwarning(APP_NAME, "Ổ đĩa của thư mục xuất không tồn tại. Hãy chọn lại thư mục xuất.")
+            if not messagebox.askyesno(APP_NAME, f"Thư mục xuất chưa có:\n{v['out']}\n\nTạo thư mục này?"):
+                return
+            try:
+                os.makedirs(v["out"], exist_ok=True)
+            except OSError as e:
+                return messagebox.showwarning(APP_NAME, f"Không tạo được thư mục xuất: {e}")
         if not v["event"]:
             return messagebox.showwarning(APP_NAME, "Hãy nhập tên sự kiện.")
         try:
@@ -349,22 +413,23 @@ class App(tk.Tk):
             return messagebox.showwarning(APP_NAME, str(e))
         if not any(opt[k] for k in ("filter", "color", "crop", "retouch")):
             return messagebox.showwarning(APP_NAME, "Hãy tích ít nhất một việc cần làm (lọc, cân màu, crop hoặc retouch).")
-        send = self.send.get()
+        send = self.send.get() and place == "drive"
         if send:
-            from .gdrive import drive_parts, status
-            if not drive_parts(v["out"]):
-                return messagebox.showwarning(APP_NAME, "Muốn lấy link Drive + gửi mail thì thư mục xuất phải nằm trong "
-                                              "Google Drive (My Drive).\nChọn lại thư mục xuất, hoặc bỏ tích ô gửi mail.")
             if not status().startswith("✔"):
                 return messagebox.showwarning(APP_NAME, "Chưa kết nối Google nên chưa gửi mail được.\nVào tab "
                                               "'Google Drive & Gmail' để kết nối, hoặc bỏ tích ô gửi mail.")
-        _save(SETTINGS, {**{k: v[k] for k in ("inp", "out", "event", "mail")}, "send": send, "opt": opt})
+        if place == "drive" or not drive_parts(v["out"]):
+            self.outs[place] = v["out"]
+        _save(SETTINGS, {**{k: v[k] for k in ("inp", "out", "event", "mail")}, "send": self.send.get(), "opt": opt,
+                         "place": place, "out_local": self.outs["local"], "out_drive": self.outs["drive"]})
         self.ctl = Control()
         self._busy(True)
         self.pb.configure(value=0)
         todo = [n for k, n in (("filter", f"lọc giữ {opt['keep']:g}{' ' if opt['keep_unit'] == 'ảnh' else ''}{opt['keep_unit']}"),
-                               ("color", "cân bằng sáng + màu"), ("crop", "crop"), ("retouch", "retouch")) if opt[k]]
-        self._write(f"== Bắt đầu: {v['event']} — {', '.join(todo)} → {opt['fmt'].upper()}")
+                               ("color", "cân bằng sáng + màu" + (" (có chỉnh mẫu)" if opt["sample"] else "")),
+                               ("crop", "crop"), ("retouch", "retouch")) if opt[k]]
+        self._write(f"== Bắt đầu: {v['event']} — {', '.join(todo)} → {opt['fmt'].upper()}, xuất "
+                    + ("vào Google Drive" if place == "drive" else "trên máy (offline)"))
         threading.Thread(target=self._work, args=(v, opt, send, self.ctl), daemon=True).start()
 
     def _pause(self):
@@ -401,7 +466,8 @@ class App(tk.Tk):
         log = lambda m: self.q.put(("log", m))
         try:
             prog = lambda i, n, m: self.q.put(("prog", i, n, m))
-            dest, rep, s = run(v["inp"], v["out"], v["event"], v["date"], opt, prog, log, ctl)
+            dest, rep, s = run(v["inp"], v["out"], v["event"], v["date"], opt, prog, log, ctl,
+                               tuner=lambda cases: self._tune(cases, ctl))
             mm, ss = divmod(s["seconds"], 60)
             if s["stopped"]:
                 self.q.put(("stopped", f"■ ĐÃ HỦY: xuất xong {s['done']}/{s['kept']} ảnh (không gửi mail).\n"
@@ -428,12 +494,37 @@ class App(tk.Tk):
             traceback.print_exc()
             self.q.put(("err", f"✖ LỖI: {e}"))
 
+    def _tune(self, cases, ctl):
+        """Gọi từ luồng chạy nền: mở cửa sổ chỉnh mẫu trên luồng giao diện và chờ chủ dự án bấm Áp dụng / Bỏ qua."""
+        box = {"ev": threading.Event(), "res": None}
+        self.q.put(("tune", cases, box))
+        while not box["ev"].wait(0.3):
+            if ctl.stopped:
+                return "stop"
+        return box["res"]
+
+    def _open_tuner(self, cases, box):
+        def done(res):
+            box["res"] = res
+            box["ev"].set()
+            self.status.configure(text="Đang chỉnh cả lô theo mẫu…" if res else "Đang chỉnh cả lô (tự động)…")
+        try:
+            from .tuner import TuneWindow
+            self.status.configure(text="Đang chờ bạn chỉnh mẫu…")
+            TuneWindow(self, cases, done)
+        except Exception as e:                           # cửa sổ mẫu lỗi thì không được làm hỏng cả lô
+            traceback.print_exc()
+            self._write(f"⚠ Không mở được cửa sổ chỉnh mẫu ({e}) — app tự chỉnh toàn bộ.")
+            done(None)
+
     def _poll(self):
         try:
             for _ in range(400):                       # mỗi nhịp xử lý tối đa 400 dòng -> giao diện không đơ
                 m = self.q.get_nowait()
                 if m[0] == "log":
                     self._write(m[1])
+                elif m[0] == "tune":
+                    self._open_tuner(m[1], m[2])
                 elif m[0] == "prog":
                     _, i, n, msg = m
                     self.pb.configure(maximum=max(n, 1), value=i)

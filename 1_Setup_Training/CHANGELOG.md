@@ -1,5 +1,28 @@
 # CHANGELOG — PhotoTK
 
+## v2.1.0 — 23-12-2026 (crop có bố cục, lớp màu tự điều tiết, chỉnh mẫu bằng thanh kéo, chọn nơi xuất)
+Yêu cầu chủ dự án: crop phải có bố cục (1/3, đối xứng, trung tâm, đường dẫn), không cắt xiên, không phải lúc nào cũng
+nhét người vào giữa; màu chưa hài hòa ("tone hồng thì tấm nào cũng hồng quá"), phải tự tăng giảm theo từng ảnh; thêm
+chế độ tự chỉnh mẫu bằng thanh kéo trên 5 ảnh khó nhất; cho chọn xuất trên máy (offline) hay Google Drive.
+- **Crop chọn bố cục theo từng ảnh** (`crop.crop_box`, `crop.scene`): đo hướng mặt (YuNet), độ đối xứng của cảnh, điểm tụ
+  của đường dẫn. Một người quay mặt sang bên -> đường 1/3 + chừa khoảng nhìn phía trước mặt; người chụp đã đặt lệch ->
+  về đường 1/3 gần nhất (không kéo ngược vào giữa); cảnh đối xứng + nhìn thẳng -> trục đối xứng giữa khung; từ 2 người ->
+  nhóm cân giữa; chụp cận nhìn thẳng -> trung tâm; có điểm tụ -> không cắt mất điểm tụ. Đường mắt gần 1/3 trên.
+  Đổi sang tỉ lệ hẹp hơn làm mất nhiều ảnh bị trừ điểm nặng. Nhật ký ghi rõ bố cục đã chọn cho từng ảnh.
+- **Hết cắt xiên**: chỉ xoay thẳng khi cột bên trái và bên phải nghiêng CÙNG hướng (loại méo phối cảnh do chụp ngước/chúi)
+  và việc xoay không buộc khung co vào cắt đầu ai (`crop.safe_angle`).
+- **Màu**: nguyên nhân "hồng quá" = tông da đích cũ lệch tím (b* thấp hơn a* nhiều) + cân trắng bị kéo theo tông đó.
+  Nay cân trắng về TRUNG TÍNH; tông da đích nằm trong dải da tự nhiên (b* xấp xỉ a*); Beauty = hồng nhẹ, không ám hồng cả ảnh.
+- **Lớp màu tự điều tiết** (`look.skin_look`, chạy sau cân bằng, không phụ thuộc ô Retouch): chỉ đi một phần quãng đường tới
+  tông đích; da đã đậm màu / cảnh ấm -> bớt hồng; da lệch hồng tím -> thêm ấm; lệch vàng -> bớt vàng; da tối -> không ép trắng.
+  Đo 18 ảnh thử: da từ (a* 10–26, b* 0–10) về (a* 12–22, b* 9–20). Nhật ký ghi liều và lý do từng ảnh.
+- **Chỉnh mẫu** (ô tích tùy chọn, `tuner.py`): app chọn 5 ảnh khó nhất, mỗi ảnh một kiểu ánh sáng; hiện cửa sổ có 8 thanh kéo
+  (Sáng, Tương phản, Vùng sáng, Vùng tối, Nhiệt độ, Tint, Độ rực, Lớp màu da), xem trước tức thì, giữ chuột để so với bản tự
+  động. Phần chênh so với bản tự động được áp cho cả lô theo độ giống nhau về ánh sáng (`look.blend`).
+- **Nơi xuất**: chọn "Trên máy (offline)" hoặc "Google Drive (lấy link gửi đi)"; mỗi nơi nhớ một thư mục; thư mục chưa có thì
+  hỏi rồi tạo. Xuất trên máy thì ô gửi mail tự tắt.
+- Lớp màu da chỉ xử lý vùng quanh người (không quét cả tấm 26–60MP).
+
 ## v2.0.0 — 23-12-2026 (mỗi việc một module tích chọn, sáng đều cả lô, giữ nguyên pixel, JPG/PNG, tự cập nhật)
 Yêu cầu chủ dự án: tool chưa thân thiện/hiệu quả/chính xác; chế độ bị trùng lặp; ảnh "cái sáng cái tối"; crop lụi,
 cắt đầu cắt đuôi; xuất ra mờ bệt; thêm JPG/PNG, giới hạn 5000, hủy/dừng lệnh, nhật ký từng bước; đóng gói chắc chắn.

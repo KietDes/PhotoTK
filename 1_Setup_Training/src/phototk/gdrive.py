@@ -45,6 +45,19 @@ def drive_parts(local):
     return [p for p in re.split(r"[\\/]", m.group(1)) if p] if m else None
 
 
+def drive_root():
+    """Thư mục My Drive của Google Drive for Desktop trên máy này ('G:\\My Drive'), hoặc None nếu chưa cài/chưa đăng nhập."""
+    for d in "GHIJKLMNOPQRSTUVWXYZDEF":
+        for name in ("My Drive", "Drive của tôi"):
+            p = f"{d}:\\{name}"
+            try:
+                if os.path.isdir(p):
+                    return p
+            except OSError:
+                pass
+    return None
+
+
 def _find(svc, parts):
     parent = "root"
     for name in parts:

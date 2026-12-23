@@ -1,6 +1,6 @@
 import os, sys, json
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 APP_NAME = f"PhotoTK v{VERSION}"
 
 # Thư mục gốc: dev = 1_Setup_Training (src/phototk), bản đóng gói = TKUP_Photo_Share (app/phototk)
@@ -58,6 +58,7 @@ OPTIONS = {
     "color": True,       # cân bằng sáng + màu (Photoshop) rồi phủ lớp màu của kiểu chỉnh
     "crop": True,        # xoay thẳng + crop đúng tỉ lệ theo bố cục
     "retouch": True,     # retouch da, mụn, răng
+    "sample": False,     # chỉnh mẫu: chủ dự án kéo thanh chỉnh 5 ảnh khó nhất trước, app áp cho cả lô
     "style": None,       # kiểu màu (styles.py); None = mặc định trong cấu hình
     "fmt": "jpg",        # định dạng xuất: "jpg" hoặc "png"
     "size": 0,           # cạnh dài ảnh xuất (px); 0 = GIỮ NGUYÊN số pixel của ảnh
