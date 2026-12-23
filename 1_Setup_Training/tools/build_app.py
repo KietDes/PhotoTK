@@ -6,6 +6,7 @@ import os, sys, shutil, subprocess, json, zipfile, tempfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))      # 1_Setup_Training
 OUT = os.path.join(os.path.dirname(HERE), "TKUP_Photo_Share")
+GUIDE_VIDEO = "HUONG_DAN_video.mp4"      # video hướng dẫn 2 phút nằm cạnh HUONG_DAN.txt — build KHÔNG được xóa
 STAGE = os.path.join(os.environ.get("LOCALAPPDATA", tempfile.gettempdir()), "PhotoTK_build", "PhotoTK")
 RT = os.path.join(STAGE, "runtime")
 sys.path.insert(0, os.path.join(HERE, "src"))
@@ -180,7 +181,8 @@ def main():
                 f"   Google Drive for Desktop và kết nối Google trong tab 'Google Drive & Gmail'.\n\n"
                 f"CẬP NHẬT: khi có bản mới, app tự hiện thông báo lúc mở — bấm 'Yes' là app tự tải, tự cài, tự mở lại.\n"
                 f"(Máy đang dùng bản 1.x: cài lại 1 lần bằng bộ cài này, từ đó về sau app tự cập nhật.)\n\n"
-                f"GỠ CÀI ĐẶT: thư mục PhotoTK > 'Go cai dat PhotoTK.bat'.\n")
+                f"GỠ CÀI ĐẶT: thư mục PhotoTK > 'Go cai dat PhotoTK.bat'.\n\n"
+                f"CÁCH DÙNG: xem video {GUIDE_VIDEO} (khoảng 2 phút) trong cùng thư mục này.\n")
     # version.json (nằm trong git): app trên các máy đọc file này trên GitHub để biết có bản mới
     vj = os.path.join(HERE, "version.json")
     old = {}
@@ -199,7 +201,7 @@ def main():
                    "setup_url": old.get("setup_url", "")}, f, ensure_ascii=False, indent=2)
         f.write("\n")
     # Dọn bản cũ (chỉ giữ bộ cài + gói cập nhật mới nhất). File đang bị app cũ dùng thì bỏ qua.
-    keep = {os.path.basename(setup), "HUONG_DAN.txt", "desktop.ini"}
+    keep = {os.path.basename(setup), "HUONG_DAN.txt", GUIDE_VIDEO, "desktop.ini"}
     locked = []
     for n in os.listdir(OUT):
         if n in keep:

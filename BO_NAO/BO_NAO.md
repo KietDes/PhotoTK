@@ -3,7 +3,7 @@
 > File này là trí nhớ chính của dự án. Mở phiên mới (máy nào cũng được): AI đọc file này **trước tiên**.
 > Có quy tắc mới / chủ dự án duyệt điều gì / đổi công cụ / tiến độ thay đổi → ghi **ngay** vào đây.
 > Cuối phiên hoặc khi chủ dự án nói "Cập nhật bộ não": sửa file này rồi chạy `python BO_NAO/sao_luu_bo_nao.py`.
-> Cập nhật lần cuối: 23-12-2026 (v2.1.0: crop chọn bố cục theo ảnh, lớp màu da tự điều tiết, chỉnh mẫu 5 ảnh bằng thanh kéo, chọn nơi xuất offline/Drive; chờ chủ dự án duyệt ảnh + mở công khai thư mục Drive + Google OAuth).
+> Cập nhật lần cuối: 23-12-2026 (phiên 10: thêm video hướng dẫn 2 phút trong TKUP_Photo_Share; v2.1.0: crop chọn bố cục theo ảnh, lớp màu da tự điều tiết, chỉnh mẫu 5 ảnh bằng thanh kéo, chọn nơi xuất offline/Drive; chờ chủ dự án duyệt ảnh + mở công khai thư mục Drive + Google OAuth).
 
 ---
 
@@ -102,6 +102,8 @@ Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls
 - Tỉ lệ khung hẹp hơn (3:4 -> 9:16) cắt 25% ảnh dù "s=1": phải phạt theo DIỆN TÍCH còn lại, không chỉ theo hệ số thu.
 - Hướng mặt = (mũi − giữa hai mắt)/khoảng cách mắt từ YuNet; chỉ tin với mặt >= 5% bề ngang; mặt nhỏ cho số nhiễu.
 - Máy chủ dự án hay chạy việc nặng khác song song (RAM còn ~1GB) -> thời gian đo dao động 2–5 lần; đừng kết luận chậm do mã khi chưa xem RAM.
+- **Dựng video hướng dẫn (23-12)**: chụp RIÊNG cửa sổ app bằng `PrintWindow(hwnd, dc, 2)` (ctypes) — không dính cửa sổ khác, nhưng cửa sổ phải đang hiện trên màn hình (đặt ngoài màn hình thì widget ttk ra trắng). Giọng đọc tiếng Việt miễn phí, offline: giọng Windows `Microsoft An` (vi-VN) gọi qua WinRT `Windows.Media.SpeechSynthesis` trong PowerShell (System.Speech không thấy giọng này). Ghép khung hình PIL → ffmpeg (đã có sẵn trên máy, winget Gyan.FFmpeg). Gọi `pipeline.run` từ script riêng phải có `if __name__ == "__main__":` (ProcessPool trên Windows).
+- `build_app.py` dọn mọi file lạ trong `TKUP_Photo_Share`; file cần giữ phải nằm trong danh sách `keep` (đã thêm `GUIDE_VIDEO`).
 
 ## 5. Công cụ / script
 | Việc | Lệnh / file |
@@ -143,6 +145,7 @@ Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hìn
 | Mở công khai thư mục Drive `TKUP_Photo_Share` (Share > Anyone with the link) — link: https://drive.google.com/drive/folders/1HXfuPshfIeI3BFaBc_IgVFREOtFz553A | ⏳ chờ chủ dự án bấm (Claude không đăng nhập Google thay được) |
 | **v2.1.0** crop có bố cục + lớp màu tự điều tiết + chỉnh mẫu + chọn nơi xuất | ✅ 23-12: thử 18 ảnh qua Photoshop, chạy giao diện thật có cửa sổ chỉnh mẫu; cài máy bằng chính bộ cài; commit + tag v2.1.0 |
 | Chủ dự án duyệt bằng mắt v2.1.0 (bố cục crop, màu da, thanh chỉnh mẫu) trên bộ ảnh thật | ⏳ |
+| Video hướng dẫn 2 phút `TKUP_Photo_Share/HUONG_DAN_video.mp4` (1080p, giọng đọc tiếng Việt + phụ đề), HUONG_DAN.txt chỉ tới video, build giữ lại file này | ✅ 23-12 / ⏳ chủ dự án xem duyệt; giao diện đổi nhiều thì dựng lại |
 | Ý tưởng sau: phân loại cảnh 5W1H (CLIP offline), dò logo (ORB), tăng tốc Photoshop | 💡 |
 
 ## 7. Nhật ký thay đổi
@@ -167,6 +170,8 @@ Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hìn
 - **23-12-2026 (phiên 8)** — Chủ dự án: tool chưa thân thiện/hiệu quả/chính xác; chế độ trùng lặp -> mỗi tính năng 1 module tích chọn, tự nhập % giữ; cân bằng sáng trước rồi mới lớp màu (hết "cái sáng cái tối"); crop đúng tỉ lệ, có bố cục, không kéo dãn, không cắt đầu đuôi; giữ nguyên chất lượng/pixel (bản cũ ra mờ bệt); giới hạn 5000; JPG/PNG; hủy/dừng; nhật ký từng dòng; đóng gói chắc chắn; cài lên máy + link Drive; từ nay sau mỗi phiên: lưu bộ não + cài máy + cập nhật thư mục gửi đi/báo các máy. Làm **v2.0.0** (xem CHANGELOG). Đo mốc bản cũ trên 18 ảnh: sáng mặt bộ sự kiện 58–73, crop cắt mất người/băng rôn; bản mới 62–66, crop >= 80% khung. Phát hiện lỗi ngầm: Photoshop khởi động chậm -> app cũ âm thầm bỏ chỉnh màu (đã sửa). Còn sót sau phiên: `gh` chưa đăng nhập (không cần nữa), Google OAuth chưa làm (gửi mail chưa thử thật), thư mục Drive chờ chủ dự án mở công khai; có lệch nhỏ chưa xử lý: ảnh 9:16/16:9 chỉ được chọn khi rõ ràng tốt hơn.
 
 - **23-12-2026 (phiên 9)** — Chủ dự án: crop chưa có bố cục, cắt xiên; màu chưa hài hòa, tone hồng tấm nào cũng hồng; muốn chỉnh mẫu bằng thanh kéo trên 5 ảnh khó (tùy chọn); muốn chọn nơi xuất offline/Drive. Làm **v2.1.0**: `crop.scene` + chọn bố cục theo ảnh + `safe_angle`; `look.py` (lớp màu da tự điều tiết, thanh kéo, chọn mẫu, nội suy); `tuner.py`; tông da đích về dải tự nhiên, cân trắng trung tính; radio nơi xuất. Thử 18 ảnh qua Photoshop + chạy giao diện thật với cửa sổ chỉnh mẫu (tự động kéo thanh, áp cho cả lô). CHƯA được chủ dự án duyệt bằng mắt; cửa sổ chỉnh mẫu chưa có ảnh chụp kiểm tra bố trí.
+
+- **23-12-2026 (phiên 10)** — Chủ dự án yêu cầu video ~2 phút hướng dẫn dùng tool, lưu trong thư mục share cạnh tài liệu. Làm `TKUP_Photo_Share/HUONG_DAN_video.mp4` (1 phút 46, 1920×1080): tiêu đề → cài đặt 3 bước → 3 bước trong tab Chạy (phóng to + tô sáng trên ảnh chụp cửa sổ app thật) → chỉnh mẫu → RUN/tạm dừng/hủy → ảnh trước/sau (IMG_9392, IMG_9394 chạy thật qua Photoshop) → cập nhật + feedback. Giọng đọc Microsoft An + phụ đề. Thêm dòng chỉ tới video trong HUONG_DAN.txt; `build_app.py` giữ video khi dọn thư mục. Không đổi mã app nên không tăng version, không build/cài lại. Script dựng video chỉ nằm ở thư mục tạm của phiên (chưa đưa vào repo). Ghi nhận: ở cửa sổ 1180×760 (màn 1080p, 125%) dòng "Gửi thêm tới" của thẻ 3 bị khuất dưới đáy — chưa sửa.
 
 ## 8. Câu lệnh mẫu cho chủ dự án
 - Mở phiên mới: **"Đọc BO_NAO/BO_NAO.md rồi kiểm tra thư mục, tóm tắt cho tôi đang làm tới đâu."**
