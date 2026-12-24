@@ -68,6 +68,10 @@ def xuat_1_phien(jsonl: Path):
 
 
 def main():
+    try:  # tên thư mục có dấu: console cp1252 không in được -> ép UTF-8
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
     CHAT_MD.mkdir(parents=True, exist_ok=True)
     src = thu_muc_chat_claude()
     if src:

@@ -2,7 +2,7 @@
 
 **Đọc `BO_NAO/BO_NAO.md` TRƯỚC TIÊN** (bộ não: mục tiêu, quy tắc, kiến thức, tiến độ, nhật ký) và làm theo mục "Đọc gì, theo thứ tự". Yêu cầu gốc: `1_Setup_Training/PROMPT.md`.
 
-**Bộ não:** có quy tắc mới / chủ dự án duyệt điều gì / đổi công cụ / tiến độ thay đổi → ghi ngay vào `BO_NAO/BO_NAO.md`. Khi chủ dự án nói "Cập nhật bộ não" hoặc cuối phiên có thay đổi → cập nhật BO_NAO.md rồi chạy `python BO_NAO/sao_luu_bo_nao.py` (xuất chat ra `BO_NAO/LICH_SU_CHAT/`, sao lưu sang `C:\BO_NAO_BACKUP\4. PhotoTK\`).
+**Bộ não:** có quy tắc mới / chủ dự án duyệt điều gì / đổi công cụ / tiến độ thay đổi → ghi ngay vào `BO_NAO/BO_NAO.md`. Khi chủ dự án nói "Cập nhật bộ não" hoặc cuối phiên có thay đổi → cập nhật BO_NAO.md rồi chạy `python BO_NAO/sao_luu_bo_nao.py` (xuất chat ra `BO_NAO/LICH_SU_CHAT/`, sao lưu sang `C:\BO_NAO_BACKUP\4. Tool Chỉnh Hình\`).
 
 ## Cấu trúc
 - `1_Setup_Training/` — mã nguồn, dữ liệu học, công cụ build (nằm trong git, trừ Data_Training).

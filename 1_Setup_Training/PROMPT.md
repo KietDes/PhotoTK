@@ -6,7 +6,7 @@ App chạy local trên Windows tên "PhotoTK v[x.y.z]": nhận thư mục ảnh 
 
 ## Tài nguyên có sẵn
 - Repo: https://github.com/KietDes/PhotoTK.git
-- Dữ liệu mẫu: `G:\My Drive\000BOSUA\4. PhotoTK\Data_Training`
+- Dữ liệu mẫu: `G:\My Drive\000BOSUA\4. Tool Chỉnh Hình\Data_Training`
   - `data_learn_1` (342 ảnh), `data_learn_2` (86 ảnh): ảnh JPG gốc Canon EOS RP 6240×4160 — dùng làm bộ test lọc/chỉnh.
   - `6 Preset_hình mẫu tham khảo` (8 ảnh): gu màu mục tiêu — sáng, sạch, trung tính hơi ấm, vùng tối được nâng, màu tươi vừa phải.
   - `BrandManualGuide-LHU-Expand (1).pdf` + `LHU&ASU-VIET 1@.png`: bộ nhận diện + logo (vàng ~#E0B444; mã màu chuẩn lấy từ brand manual).

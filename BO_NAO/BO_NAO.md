@@ -114,7 +114,7 @@ Sau khi đọc: kiểm tra thư mục (`git status`, `git log --oneline -5`, `ls
 | Build bộ cài | `1_Setup_Training/SETUP.bat` (= `python tools/build_app.py`, `--full` làm lại runtime) → `TKUP_Photo_Share/PhotoTK_Setup_vX.zip` + `1_Setup_Training/version.json` |
 | Phát hành | build → `git commit` → `git tag vX.Y.Z` → `git push origin main --tags` (app các máy tự thấy qua version.json) |
 | Cài trên máy người dùng | giải nén Setup zip → `Cai dat PhotoTK.bat`; gỡ: `Go cai dat PhotoTK.bat` |
-| Sao lưu bộ não | `python BO_NAO/sao_luu_bo_nao.py` → xuất chat ra `BO_NAO/LICH_SU_CHAT/` + chép sang `C:\BO_NAO_BACKUP\4. PhotoTK\` |
+| Sao lưu bộ não | `python BO_NAO/sao_luu_bo_nao.py` → xuất chat ra `BO_NAO/LICH_SU_CHAT/` + chép sang `C:\BO_NAO_BACKUP\4. Tool Chỉnh Hình\` |
 
 Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hình, OPTIONS), `pipeline` (điều phối `run`, tạm dừng/hủy), `filter` (phân tích + lọc), `tune` (màu, cân bằng khép kín, góc nghiêng), `crop` (bố cục, tỉ lệ), `ps` (Photoshop COM/JSX), `faces` (YuNet + MediaPipe), `retouch` (da), `edit` (bước 2), `gdrive` (Drive + Gmail), `app` (giao diện), `updater` (cập nhật từ GitHub Releases), `install` (lối tắt + kiểm tra Photoshop/Drive).
 
@@ -172,6 +172,8 @@ Module chính (`1_Setup_Training/src/phototk/`): `__init__` (VERSION, cấu hìn
 - **23-12-2026 (phiên 9)** — Chủ dự án: crop chưa có bố cục, cắt xiên; màu chưa hài hòa, tone hồng tấm nào cũng hồng; muốn chỉnh mẫu bằng thanh kéo trên 5 ảnh khó (tùy chọn); muốn chọn nơi xuất offline/Drive. Làm **v2.1.0**: `crop.scene` + chọn bố cục theo ảnh + `safe_angle`; `look.py` (lớp màu da tự điều tiết, thanh kéo, chọn mẫu, nội suy); `tuner.py`; tông da đích về dải tự nhiên, cân trắng trung tính; radio nơi xuất. Thử 18 ảnh qua Photoshop + chạy giao diện thật với cửa sổ chỉnh mẫu (tự động kéo thanh, áp cho cả lô). CHƯA được chủ dự án duyệt bằng mắt; cửa sổ chỉnh mẫu chưa có ảnh chụp kiểm tra bố trí.
 
 - **23-12-2026 (phiên 10)** — Chủ dự án yêu cầu video ~2 phút hướng dẫn dùng tool, lưu trong thư mục share cạnh tài liệu. Làm `TKUP_Photo_Share/HUONG_DAN_video.mp4` (1 phút 46, 1920×1080): tiêu đề → cài đặt 3 bước → 3 bước trong tab Chạy (phóng to + tô sáng trên ảnh chụp cửa sổ app thật) → chỉnh mẫu → RUN/tạm dừng/hủy → ảnh trước/sau (IMG_9392, IMG_9394 chạy thật qua Photoshop) → cập nhật + feedback. Giọng đọc Microsoft An + phụ đề. Thêm dòng chỉ tới video trong HUONG_DAN.txt; `build_app.py` giữ video khi dọn thư mục. Không đổi mã app nên không tăng version, không build/cài lại. Script dựng video chỉ nằm ở thư mục tạm của phiên (chưa đưa vào repo). Ghi nhận: ở cửa sổ 1180×760 (màn 1080p, 125%) dòng "Gửi thêm tới" của thẻ 3 bị khuất dưới đáy — chưa sửa.
+
+- **24-12-2026 (phiên 11)** — Chủ dự án yêu cầu đổi tên thư mục dự án trên Drive từ `4. PhotoTK` thành `4. Tool Chỉnh Hình` (để tên hiện trên Claude khớp). Sửa đường dẫn trong CLAUDE.md, BO_NAO.md, PROMPT.md; bộ nhớ Claude + bản sao lưu `C:\BO_NAO_BACKUP\` chuyển theo tên mới (script sao lưu tự lấy tên thư mục). Tên app, repo GitHub, `%USERPROFILE%\PhotoTK`, `TKUP_Photo_Share` KHÔNG đổi. Không đổi mã app nên không tăng version, không build/cài lại. Các phiên chat cũ vẫn nằm dưới tên thư mục cũ trong `~/.claude/projects/G--My-Drive-000BOSUA-4--PhotoTK`.
 
 ## 8. Câu lệnh mẫu cho chủ dự án
 - Mở phiên mới: **"Đọc BO_NAO/BO_NAO.md rồi kiểm tra thư mục, tóm tắt cho tôi đang làm tới đâu."**
